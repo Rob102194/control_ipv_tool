@@ -6,6 +6,7 @@ import (
 	"embed"
 	"fmt"
 	"log/slog"
+	"sync"
 
 	"github.com/pressly/goose/v3"
 )
@@ -15,11 +16,19 @@ var migrationsFS embed.FS
 
 const migrationsDir = "migrations"
 
+// gooseMu protege goose, que guarda su configuración en variables globales: se
+// puede migrar una BD (cambio de negocio, restauración) mientras otra atiende
+// peticiones.
+var gooseMu sync.Mutex
+
 // Migrate aplica todas las migraciones pendientes embebidas en el binario.
 // Es idempotente: si la BD ya está al día no hace nada. Si detecta una BD
 // preexistente de la versión Python (tiene las tablas pero no la de goose),
 // sella la migración inicial como aplicada en vez de intentar recrearla.
 func Migrate(ctx context.Context, db *sql.DB, logger *slog.Logger) error {
+	gooseMu.Lock()
+	defer gooseMu.Unlock()
+
 	goose.SetBaseFS(migrationsFS)
 	goose.SetLogger(gooseSlog{logger})
 
@@ -52,6 +61,8 @@ func Migrate(ctx context.Context, db *sql.DB, logger *slog.Logger) error {
 
 // SchemaVersion devuelve la versión de migración actual de la BD.
 func SchemaVersion(db *sql.DB) (int64, error) {
+	gooseMu.Lock()
+	defer gooseMu.Unlock()
 	return goose.GetDBVersion(db)
 }
 

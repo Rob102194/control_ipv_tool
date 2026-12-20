@@ -46,6 +46,13 @@ type Options struct {
 	// cmd/desktop la cablea; devuelve ("", nil) si el usuario cancela el
 	// diálogo. Ver httpapi.Deps.PickFolder.
 	ElegirCarpeta func(ctx context.Context) (string, error)
+	// SinImportarLegado impide importar la BD de la versión Python cuando la BD
+	// aún no existe: un negocio nuevo debe nacer vacío, no con los datos del
+	// original.
+	SinImportarLegado bool
+	// NegocioID es la identidad que recibe la BD si aún no tiene una (vacío:
+	// se genera).
+	NegocioID string
 }
 
 // New construye la App: resuelve el directorio de datos, importa la BD legada si
@@ -65,8 +72,10 @@ func NewWithOptions(cfg platform.Config, logger *slog.Logger, opts Options) (*Ap
 
 	// Primer arranque de la versión Go: importa la BD de la versión Python si
 	// existe y aún no hay BD en el destino.
-	if err := platform.ImportLegacyIfNeeded(dbPath, logger); err != nil {
-		return nil, err
+	if !opts.SinImportarLegado {
+		if err := platform.ImportLegacyIfNeeded(dbPath, logger); err != nil {
+			return nil, err
+		}
 	}
 
 	db, err := sqlite.Open(dbPath)
@@ -86,7 +95,7 @@ func NewWithOptions(cfg platform.Config, logger *slog.Logger, opts Options) (*Ap
 		IDs:   platform.UUIDGen{},
 	})
 
-	negocioID, err := services.Configuracion.AsegurarNegocioID(context.Background())
+	negocioID, err := services.Configuracion.AsegurarNegocioID(context.Background(), opts.NegocioID)
 	if err != nil {
 		_ = db.Close()
 		return nil, err

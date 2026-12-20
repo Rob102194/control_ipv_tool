@@ -1,7 +1,7 @@
 # Ficha de ejecución: correcciones previas y selector de negocios
 
 - **Fecha:** 2026-12-20
-- **Estado:** fases 1 y 2 implementadas en la rama `backups-seguros`
+- **Estado:** fases 1, 2 y 3 implementadas en la rama `backups-seguros`
 - **Versión de partida:** 0.2.9
 
 ## Objetivo
@@ -27,7 +27,7 @@ importación de ventas, porque el selector haría más probables los de backups.
 |---|---|---|---|
 | 1 | Backups seguros | — | ☑ (falta probar en Windows) |
 | 2 | Importación de ventas | — | ☑ |
-| 3 | Registro de negocios y cambio en caliente (backend) | 1 | ☐ |
+| 3 | Registro de negocios y cambio en caliente (backend) | 1 | ☑ |
 | 4 | API y escritorio | 3 | ☐ |
 | 5 | Interfaz | 4 | ☐ |
 | 6 | Documentación, prueba manual y release | 1–5 | ☐ |
@@ -110,27 +110,29 @@ seguir pasando sin cambios.
     backups/
 ```
 
-`negocios.json` guarda id, nombre, ruta relativa al datadir y último abierto.
-La ruta relativa permite mover una carpeta portable. El nombre de referencia
+`negocios.json` guarda id, nombre y último abierto. El id del negocio original
+es `principal`; el de los demás es su `negocio_id`. La ruta no se guarda: se
+deduce del id, lo que permite mover una carpeta portable y evita que un registro
+manipulado apunte fuera del datadir. El nombre de referencia
 es el de `configuracion` en cada BD; el del JSON es una copia para pintar la
 lista sin abrir todas las BD.
 
-- [ ] Registro en `internal/platform`: leer, escribir de forma atómica y
+- [x] Registro en `internal/platform`: leer, escribir de forma atómica y
       reconstruir desde disco si el JSON falta o está dañado.
-- [ ] Primer arranque con esta versión: registrar la BD actual como primer
+- [x] Primer arranque con esta versión: registrar la BD actual como primer
       negocio, sin moverla.
-- [ ] `appboot.Options`: opción para no importar la BD de Python. Solo el
+- [x] `appboot.Options`: opción para no importar la BD de Python. Solo el
       negocio original puede importarla; si no, uno nuevo nacería con los datos
       del antiguo.
-- [ ] Gestor de negocios en `internal/appboot` que envuelve a la `App` activa:
+- [x] Gestor de negocios en `internal/appboot` que envuelve a la `App` activa:
   1. abre y migra la BD nueva;
   2. deja de admitir peticiones y espera a las que están en curso, con límite
      de tiempo;
   3. cambia a la nueva, guarda el último abierto y cierra la anterior;
   4. si algo falla, sigue en el negocio anterior y devuelve el error.
-- [ ] La petición que pide el cambio se atiende fuera de esa espera, para que
+- [x] La petición que pide el cambio se atiende fuera de esa espera, para que
       no se espere a sí misma.
-- [ ] Si el último negocio abierto no arranca, abrir el original y avisar.
+- [x] Si el último negocio abierto no arranca, abrir el original y avisar.
 
 **Hecho cuando** hay tests de: crear y cambiar sin mezcla de datos, fallo al
 abrir (sigue el anterior), cambio con peticiones en curso (con `-race`), JSON
@@ -204,6 +206,7 @@ la cabecera que no coincide, y `make desktop-compile` funciona.
 | Escribir en el negocio equivocado | Recarga completa y cabecera `X-Negocio-ID` |
 | Windows no deja sustituir una BD abierta | Cerrar conexiones antes de renombrar; probarlo en Windows |
 | Copiar a mano una carpeta de datos duplica el `negocio_id` | Ambas copias compartirían subcarpeta de backups; documentarlo y recomendar crear negocios desde la app |
+| Un negocio quitado de la lista no se puede volver a añadir desde la app | Cerrar la app y borrar `negocios.json`: se reconstruye con todas las BD que haya en disco |
 | Volver a una versión anterior | La app antigua solo vería el negocio original; los demás siguen en disco |
 
 ## Fuera de alcance
