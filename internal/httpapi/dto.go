@@ -346,6 +346,9 @@ type importArchivoDTO struct {
 type importVentasDTO struct {
 	ArchivoBase64 string `json:"archivo_base64" validate:"required"`
 	Fecha         string `json:"fecha"`
+	// SiExisten: "reemplazar" o "agregar" si la fecha ya tiene ventas; vacío
+	// responde 409 con `ventas_existentes` sin escribir nada.
+	SiExisten string `json:"si_existen"`
 }
 
 // configuración del negocio

@@ -1,7 +1,7 @@
 # Ficha de ejecución: correcciones previas y selector de negocios
 
 - **Fecha:** 2026-12-20
-- **Estado:** fase 1 implementada en la rama `backups-seguros`
+- **Estado:** fases 1 y 2 implementadas en la rama `backups-seguros`
 - **Versión de partida:** 0.2.9
 
 ## Objetivo
@@ -26,7 +26,7 @@ importación de ventas, porque el selector haría más probables los de backups.
 | Fase | Contenido | Depende de | Estado |
 |---|---|---|---|
 | 1 | Backups seguros | — | ☑ (falta probar en Windows) |
-| 2 | Importación de ventas | — | ☐ |
+| 2 | Importación de ventas | — | ☑ |
 | 3 | Registro de negocios y cambio en caliente (backend) | 1 | ☐ |
 | 4 | API y escritorio | 3 | ☐ |
 | 5 | Interfaz | 4 | ☐ |
@@ -74,15 +74,15 @@ copiarlo a la subcarpeta del negocio.
 
 ## Fase 2. Importación de ventas
 
-- [ ] Si la fecha ya tiene ventas, responder 409 sin escribir nada, con un
+- [x] Si la fecha ya tiene ventas, responder 409 sin escribir nada, con un
       mensaje que diga cuántas hay.
-- [ ] Nuevo campo opcional `si_existen` en la petición: `reemplazar` o
+- [x] Nuevo campo opcional `si_existen` en la petición: `reemplazar` o
       `agregar`. El reemplazo borra e inserta en la misma transacción.
-- [ ] En `VentaList.jsx`, ante el 409, ofrecer reemplazar, agregar o cancelar,
+- [x] En `VentaList.jsx`, ante el 409, ofrecer reemplazar, agregar o cancelar,
       y conservar el archivo y la fecha elegidos.
-- [ ] Rechazar cantidades con decimales indicando la fila (hoy `0.5` se guarda
+- [x] Rechazar cantidades con decimales indicando la fila (hoy `0.5` se guarda
       como `0`). La columna es `INTEGER`; no se cambia el esquema.
-- [ ] Leer los números de Excel sin el formato de la celda (`RawCellValue`),
+- [x] Leer los números de Excel sin el formato de la celda (`RawCellValue`),
       para que un separador de miles no invalide la fila. Solo en la columna de
       cantidad.
 

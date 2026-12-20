@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -342,7 +344,7 @@ func TestImportarVentas_FixturePython(t *testing.T) {
 	}
 
 	// El fixture tiene 2 filas inválidas (CAFE=0, TE=abc) -> ValidationError, nada insertado.
-	_, err = svc.Ventas.Importar(ctx, items, nil)
+	_, err = svc.Ventas.Importar(ctx, items, nil, usecases.ImportVentasPreguntar)
 	var ve *domain.ValidationError
 	if !errors.As(err, &ve) {
 		t.Fatalf("se esperaba ValidationError, se obtuvo %v", err)
@@ -351,30 +353,102 @@ func TestImportarVentas_FixturePython(t *testing.T) {
 		t.Fatalf("no debería haber ventas tras el error (rollback), hay %d", len(ventas))
 	}
 
+	if !strings.Contains(ve.Msg, "Fila 6: La cantidad debe ser un número entero (2.5)") {
+		t.Errorf("falta el error de la fila con decimales: %q", ve.Msg)
+	}
+
 	// Solo las filas válidas -> se importan y se crean las recetas nuevas.
 	var validas []usecases.ImportVentaItem
 	for _, it := range items {
-		if it.CantidadValida {
+		if it.CantidadValida && it.Cantidad != 2.5 {
 			validas = append(validas, it)
 		}
 	}
 	f := fecha("2026-09-05")
-	res, err := svc.Ventas.Importar(ctx, validas, &f)
+	res, err := svc.Ventas.Importar(ctx, validas, &f, usecases.ImportVentasPreguntar)
 	if err != nil {
 		t.Fatalf("Importar (válidas): %v", err)
 	}
-	if len(res.Ventas) != 3 { // PASTA, MOJITO, PASTA(2.5->2)
+	if len(res.Ventas) != 2 { // PASTA, MOJITO
 		t.Fatalf("ventas importadas = %d", len(res.Ventas))
 	}
 	if len(res.NuevasRecetas) != 2 { // PASTA, MOJITO (no existían)
 		t.Fatalf("recetas nuevas = %d (%v)", len(res.NuevasRecetas), res.NuevasRecetas)
 	}
-	for _, v := range res.Ventas {
-		if v.RecetaNombre == "PASTA" && v.Cantidad == 2 {
-			return // el 2.5 se truncó a 2, como int() en Python
+}
+
+func TestImportarVentas_FechaConVentas(t *testing.T) {
+	ctx := context.Background()
+	f, otra := fecha("2026-09-05"), fecha("2026-09-06")
+	item := func(nombre string, c float64) usecases.ImportVentaItem {
+		return usecases.ImportVentaItem{Fila: 2, Nombre: nombre, Cantidad: c, CantidadValida: true}
+	}
+	casos := []struct {
+		nombre string
+		modo   usecases.ModoImportVentas
+		items  []usecases.ImportVentaItem
+		quedan map[string]int // ventas de f tras la segunda importación
+		err    bool
+	}{
+		{"sin elegir", usecases.ImportVentasPreguntar, []usecases.ImportVentaItem{item("NUEVA", 1)}, map[string]int{"PASTA": 3}, true},
+		{"reemplazar", usecases.ImportVentasReemplazar, []usecases.ImportVentaItem{item("NUEVA", 1)}, map[string]int{"NUEVA": 1}, false},
+		{"agregar", usecases.ImportVentasAgregar, []usecases.ImportVentaItem{item("NUEVA", 1)}, map[string]int{"PASTA": 3, "NUEVA": 1}, false},
+		{"reemplazar con archivo vacío", usecases.ImportVentasReemplazar, nil, map[string]int{"PASTA": 3}, true},
+		{"reemplazar con fila inválida", usecases.ImportVentasReemplazar, []usecases.ImportVentaItem{item("NUEVA", 0.5)}, map[string]int{"PASTA": 3}, true},
+		{"modo desconocido", "borrar", []usecases.ImportVentaItem{item("NUEVA", 1)}, map[string]int{"PASTA": 3}, true},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			svc, _ := newServices(t)
+			for _, d := range []domain.Date{f, otra} {
+				if _, err := svc.Ventas.Importar(ctx, []usecases.ImportVentaItem{item("PASTA", 3)}, &d, usecases.ImportVentasPreguntar); err != nil {
+					t.Fatal(err)
+				}
+			}
+			_, err := svc.Ventas.Importar(ctx, c.items, &f, c.modo)
+			if (err != nil) != c.err {
+				t.Fatalf("err = %v, ¿se esperaba error? %v", err, c.err)
+			}
+			if ya := new(usecases.VentasExistentesError); errors.As(err, &ya) != (c.nombre == "sin elegir") || (c.nombre == "sin elegir" && ya.Cantidad != 1) {
+				t.Errorf("error inesperado: %v", err)
+			}
+
+			todas, _ := svc.Ventas.Listar(ctx)
+			got, enOtra := map[string]int{}, 0
+			for _, v := range todas {
+				if v.Fecha == f {
+					got[v.RecetaNombre] += v.Cantidad
+				} else {
+					enOtra += v.Cantidad
+				}
+			}
+			if !maps.Equal(got, c.quedan) {
+				t.Errorf("ventas del día = %v, se esperaba %v", got, c.quedan)
+			}
+			if enOtra != 3 {
+				t.Errorf("cambió otra fecha: %d, se esperaba 3", enOtra)
+			}
+			// Con error no debe quedar tampoco la receta nueva.
+			recetas, _ := svc.Recetas.Listar(ctx, ports.ListarRecetasOpts{})
+			if c.err && len(recetas) != 1 {
+				t.Errorf("hay %d recetas, se esperaba 1", len(recetas))
+			}
+		})
+	}
+}
+
+func TestImportarVentas_Cantidades(t *testing.T) {
+	for c, want := range map[float64]int{1: 1, 1234: 1234, 2.9999999999999996: 3, 0.5: 0, 2.5: 0, 0: 0, -1: 0, 1e-12: 0, 1e300: 0, math.Inf(1): 0} {
+		svc, _ := newServices(t)
+		res, err := svc.Ventas.Importar(context.Background(), []usecases.ImportVentaItem{{Fila: 2, Nombre: "X", Cantidad: c, CantidadValida: true}}, nil, usecases.ImportVentasPreguntar)
+		if want == 0 {
+			if err == nil {
+				t.Errorf("%v: se esperaba rechazo, se guardó %d", c, res.Ventas[0].Cantidad)
+			}
+		} else if err != nil || res.Ventas[0].Cantidad != want {
+			t.Errorf("%v: %+v, %v; se esperaba %d", c, res.Ventas, err, want)
 		}
 	}
-	t.Fatalf("no se encontró la venta PASTA con cantidad 2 (truncada): %+v", res.Ventas)
 }
 
 func TestImportarProductosYRecetas_FixturePython(t *testing.T) {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/Rob102194/control_ipv_tool/internal/core/domain"
@@ -182,18 +183,103 @@ func (s *RecetaService) resolverArea(ctx context.Context, r ports.Repos, cache m
 	return nueva.ID, nil
 }
 
+// ModoImportVentas decide qué hacer si la fecha ya tiene ventas.
+type ModoImportVentas string
+
+const (
+	// ImportVentasPreguntar no escribe nada y devuelve VentasExistentesError.
+	ImportVentasPreguntar  ModoImportVentas = ""
+	ImportVentasReemplazar ModoImportVentas = "reemplazar"
+	ImportVentasAgregar    ModoImportVentas = "agregar"
+)
+
+// VentasExistentesError avisa de que la fecha ya tiene ventas: importar sin más
+// duplicaría el consumo del día. Es un ConflictError (409) con el dato que
+// necesita la interfaz para preguntar al usuario.
+type VentasExistentesError struct{ Cantidad int }
+
+func (e *VentasExistentesError) Error() string { return e.Unwrap().Error() }
+
+func (e *VentasExistentesError) Unwrap() error {
+	return domain.Conflictf("Ya hay ventas registradas en esa fecha (%d). No se importó nada.", e.Cantidad)
+}
+
+// cantidadEntera convierte la cantidad de una fila, o devuelve false si tiene
+// decimales (la columna ventas.cantidad es INTEGER: truncar 0.5 guardaría una
+// venta de 0). Tolera el ruido de coma flotante de las fórmulas de Excel.
+func cantidadEntera(c float64) (int, bool) {
+	r := math.Round(c)
+	if math.Abs(c-r) > 1e-9 || r < 1 || r > math.MaxInt32 {
+		return 0, false
+	}
+	return int(r), true
+}
+
 // Importar crea automáticamente las recetas cuyo nombre no exista (sin
 // ingredientes) y luego inserta las ventas. Si alguna fila tiene una cantidad
 // inválida, no inserta nada y devuelve un ValidationError con todas las líneas
-// de error (mismo texto que la versión Python).
-func (s *VentaService) Importar(ctx context.Context, rows []ImportVentaItem, fecha *domain.Date) (ImportVentasResult, error) {
+// de error. A diferencia de la versión Python, rechaza cantidades con decimales
+// y no repite la importación de una fecha sin que se elija un modo.
+func (s *VentaService) Importar(ctx context.Context, rows []ImportVentaItem, fecha *domain.Date, modo ModoImportVentas) (ImportVentasResult, error) {
+	switch modo {
+	case ImportVentasPreguntar, ImportVentasReemplazar, ImportVentasAgregar:
+	default:
+		return ImportVentasResult{}, domain.Invalid("si_existen", "debe ser 'reemplazar' o 'agregar'")
+	}
 	f := s.Clock.Today()
 	if fecha != nil && !fecha.IsZero() {
 		f = *fecha
 	}
 
+	// El archivo se valida entero antes de mirar la BD: no tiene sentido
+	// preguntar si reemplazar por algo que no se puede importar.
+	var errsFila []string
+	var aCrear []domain.Venta
+	for _, row := range rows {
+		if !row.CantidadValida {
+			errsFila = append(errsFila, fmt.Sprintf(
+				"Fila %d: Cantidad inválida (%s) para la receta '%s'", row.Fila, row.RawCantidad, row.Nombre))
+			continue
+		}
+		cant, ok := cantidadEntera(row.Cantidad)
+		if !ok {
+			errsFila = append(errsFila, fmt.Sprintf(
+				"Fila %d: La cantidad debe ser un número entero (%s) para la receta '%s'", row.Fila, row.RawCantidad, row.Nombre))
+			continue
+		}
+		aCrear = append(aCrear, domain.Venta{
+			ID: s.IDs.New(), RecetaNombre: row.Nombre, Cantidad: cant, Fecha: f,
+		})
+	}
+	if len(errsFila) > 0 {
+		return ImportVentasResult{}, &domain.ValidationError{Msg: strings.Join(errsFila, "\n")}
+	}
+	// Con "reemplazar", un archivo vacío borraría las ventas del día.
+	if len(aCrear) == 0 {
+		return ImportVentasResult{}, &domain.ValidationError{Msg: "El archivo no contiene ventas."}
+	}
+
 	var result ImportVentasResult
 	err := s.UOW.Do(ctx, func(r ports.Repos) error {
+		previas, err := r.Ventas().ListarPorFecha(ctx, f)
+		if err != nil {
+			return err
+		}
+		if len(previas) > 0 {
+			switch modo {
+			case ImportVentasPreguntar:
+				return &VentasExistentesError{Cantidad: len(previas)}
+			case ImportVentasReemplazar:
+				ids := make([]string, len(previas))
+				for i, v := range previas {
+					ids[i] = v.ID
+				}
+				if err := r.Ventas().EliminarMultiples(ctx, ids); err != nil {
+					return err
+				}
+			}
+		}
+
 		existentes, err := r.Recetas().Listar(ctx, ports.ListarRecetasOpts{})
 		if err != nil {
 			return err
@@ -223,29 +309,10 @@ func (s *VentaService) Importar(ctx context.Context, rows []ImportVentaItem, fec
 				}
 			}
 		}
-		result.NuevasRecetas = nuevas
-
-		var errsFila []string
-		var aCrear []domain.Venta
-		for _, row := range rows {
-			if !row.CantidadValida {
-				errsFila = append(errsFila, fmt.Sprintf(
-					"Fila %d: Cantidad inválida (%s) para la receta '%s'", row.Fila, row.RawCantidad, row.Nombre))
-				continue
-			}
-			aCrear = append(aCrear, domain.Venta{
-				ID: s.IDs.New(), RecetaNombre: row.Nombre, Cantidad: int(row.Cantidad), Fecha: f,
-			})
+		if _, err := r.Ventas().CrearMultiples(ctx, aCrear); err != nil {
+			return err
 		}
-		if len(errsFila) > 0 {
-			return &domain.ValidationError{Msg: strings.Join(errsFila, "\n")}
-		}
-		if len(aCrear) > 0 {
-			if _, err := r.Ventas().CrearMultiples(ctx, aCrear); err != nil {
-				return err
-			}
-		}
-		result.Ventas = aCrear
+		result = ImportVentasResult{Ventas: aCrear, NuevasRecetas: nuevas}
 		return nil
 	})
 	if err != nil {

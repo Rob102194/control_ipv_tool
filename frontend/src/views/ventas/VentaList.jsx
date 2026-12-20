@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { Button, Container, Alert, Spinner, Form, Row, Col } from 'react-bootstrap';
+import { Button, Container, Alert, Spinner, Form, Row, Col, Modal } from 'react-bootstrap';
 import { getVentas, updateVenta, deleteVenta, importVentas, deleteVentas } from '../../api/ventaApi';
-import { formatDateLocal } from '../../utils/date';
+import { formatDateLocal, formatDateEs } from '../../utils/date';
 import { useToast } from '../../contexts/ToastContext';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { PencilIcon, TrashIcon, SearchIcon, CheckIcon } from '../../components/icons';
@@ -49,9 +49,13 @@ const ImportarVentas = () => {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
     const [resultado, setResultado] = useState(null);
+    // La fecha elegida ya tiene ventas: se pregunta qué hacer. Los datos van
+    // aparte para que el texto no cambie durante la animación de cierre del diálogo.
+    const [preguntando, setPreguntando] = useState(false);
+    const [existentes, setExistentes] = useState({ fecha: '', cantidad: 0 });
 
     // Maneja la importación del archivo de ventas.
-    const handleImport = async () => {
+    const handleImport = async (siExisten = '') => {
         if (!file || !fecha) {
             showToast('Por favor, seleccione un archivo y una fecha.', 'warning');
             return;
@@ -59,13 +63,20 @@ const ImportarVentas = () => {
         setLoading(true);
         setError('');
         setResultado(null);
+        setPreguntando(false);
         try {
-            const response = await importVentas(file, fecha);
+            const response = await importVentas(file, fecha, siExisten);
             setResultado(response.data);
             setFile(null);
             setFecha('');
         } catch (err) {
-            setError(err.response?.data?.error || 'Error al importar las ventas');
+            const yaHay = err.response?.data?.ventas_existentes;
+            if (yaHay) {
+                setExistentes({ fecha, cantidad: yaHay });
+                setPreguntando(true);
+            } else {
+                setError(err.response?.data?.error || 'Error al importar las ventas');
+            }
         } finally {
             setLoading(false);
         }
@@ -74,7 +85,7 @@ const ImportarVentas = () => {
     return (
         <div className="card" style={{ maxWidth: '720px' }}>
             <h2 style={{ fontSize: '1.0625rem', fontWeight: 700, marginBottom: '16px' }}>Importar Ventas desde Excel</h2>
-            {error && <Alert variant="danger">{error}</Alert>}
+            {error && <Alert variant="danger" style={{ whiteSpace: 'pre-line' }}>{error}</Alert>}
             {resultado && (
                 <Alert variant="success" onClose={() => setResultado(null)} dismissible>
                     <div>{resultado.message}</div>
@@ -100,9 +111,32 @@ const ImportarVentas = () => {
                     </Form.Group>
                 </Col>
             </Row>
-            <Button variant="primary" onClick={handleImport} className="mt-3" disabled={!file || !fecha || loading}>
+            <Button variant="primary" onClick={() => handleImport()} className="mt-3" disabled={!file || !fecha || loading}>
                 {loading ? <><Spinner as="span" animation="border" size="sm" /> Importando...</> : 'Importar'}
             </Button>
+            <Modal show={preguntando} onHide={() => setPreguntando(false)} centered>
+                <Modal.Header closeButton>
+                    <Modal.Title style={{ fontSize: '1.0625rem', fontWeight: 700 }}>
+                        Esa fecha ya tiene ventas
+                    </Modal.Title>
+                </Modal.Header>
+                <Modal.Body>
+                    <p>
+                        El {formatDateEs(existentes.fecha)} ya tiene {existentes.cantidad === 1 ? '1 venta registrada' : `${existentes.cantidad} ventas registradas`}.
+                        Todavía no se ha importado nada.
+                    </p>
+                    <p className="mb-0" style={{ color: 'var(--text-secondary)' }}>
+                        <strong>Reemplazar</strong> borra las ventas de ese día y deja solo las del archivo.{' '}
+                        <strong>Agregar</strong> las suma; si es el mismo archivo, quedarán duplicadas.
+                        Si ya guardaste el IPV de ese día, vuelve a calcular su consumo después.
+                    </p>
+                </Modal.Body>
+                <Modal.Footer>
+                    <Button variant="outline-secondary" onClick={() => setPreguntando(false)}>Cancelar</Button>
+                    <Button variant="outline-secondary" onClick={() => handleImport('agregar')} disabled={!preguntando}>Agregar</Button>
+                    <Button variant="danger" onClick={() => handleImport('reemplazar')} disabled={!preguntando}>Reemplazar</Button>
+                </Modal.Footer>
+            </Modal>
         </div>
     );
 };

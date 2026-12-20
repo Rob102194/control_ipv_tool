@@ -3,6 +3,7 @@ package httpapi
 import (
 	"bytes"
 	"encoding/base64"
+	"errors"
 	"net/http"
 	"strconv"
 
@@ -199,7 +200,15 @@ func (a *api) ventasImportar(w http.ResponseWriter, r *http.Request) {
 		fecha = &d
 	}
 
-	res, err := a.svc.Ventas.Importar(r.Context(), items, fecha)
+	res, err := a.svc.Ventas.Importar(r.Context(), items, fecha, usecases.ModoImportVentas(in.SiExisten))
+	var ya *usecases.VentasExistentesError
+	if errors.As(err, &ya) {
+		respondJSON(w, http.StatusConflict, map[string]any{
+			"error":             ya.Error(),
+			"ventas_existentes": ya.Cantidad,
+		})
+		return
+	}
 	if err != nil {
 		a.fail(w, r, err)
 		return

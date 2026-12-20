@@ -9,6 +9,7 @@ package excel
 import (
 	"fmt"
 	"io"
+	"math"
 	"strconv"
 	"strings"
 
@@ -120,8 +121,11 @@ func ParseVentas(r io.Reader) ([]VentaRow, error) {
 		if nombre == "" {
 			continue
 		}
-		raw := cell(row, idx["Cantidad"])
-		cant, ok := parseNumber(raw)
+		var sinFormato []string
+		if i < len(table.raw) {
+			sinFormato = table.raw[i]
+		}
+		raw, cant, ok := parseCantidad(cell(row, idx["Cantidad"]), cell(sinFormato, idx["Cantidad"]))
 		out = append(out, VentaRow{
 			Fila:           i + 2, // +1 por índice 0, +1 por la cabecera
 			Nombre:         nombre,
@@ -179,6 +183,7 @@ func WriteRecetas(w io.Writer, rows []RecetaRow) error {
 type sheetTable struct {
 	header []string
 	data   [][]string
+	raw    [][]string // las mismas filas sin el formato numérico de la celda
 }
 
 func readSheet(r io.Reader) (sheetTable, error) {
@@ -199,11 +204,15 @@ func readSheet(r io.Reader) (sheetTable, error) {
 	if len(rows) == 0 {
 		return sheetTable{}, fmt.Errorf("la hoja está vacía")
 	}
+	raw, err := f.GetRows(sheets[0], excelize.Options{RawCellValue: true})
+	if err != nil {
+		return sheetTable{}, fmt.Errorf("no se pudieron leer las filas: %w", err)
+	}
 	header := make([]string, len(rows[0]))
 	for i, h := range rows[0] {
 		header[i] = strings.TrimSpace(h)
 	}
-	return sheetTable{header: header, data: rows[1:]}, nil
+	return sheetTable{header: header, data: rows[1:], raw: raw[min(1, len(raw)):]}, nil
 }
 
 func (t sheetTable) requireColumns(names ...string) (map[string]int, error) {
@@ -246,6 +255,31 @@ func parseNumber(s string) (float64, bool) {
 		return 0, false
 	}
 	return v, true
+}
+
+// parseCantidad lee una cantidad a partir del valor almacenado en la celda, no
+// del que se ve: un formato con separador de miles ("1,234") o sin decimales
+// (2.5 que se ve "3") daría un número ilegible o distinto del real.
+//
+// Excepción: una fecha se almacena como número de serie (46082). Si lo que se ve
+// no contiene el número almacenado, no es una cantidad y se usa el texto visible,
+// que no se podrá leer. Devuelve también el texto para los mensajes de error.
+func parseCantidad(visible, almacenado string) (texto string, v float64, ok bool) {
+	v, ok = parseNumber(almacenado)
+	if ok && v == math.Trunc(v) {
+		digitos := strings.Map(func(r rune) rune {
+			if r >= '0' && r <= '9' {
+				return r
+			}
+			return -1
+		}, visible)
+		ok = strings.Contains(digitos, strconv.FormatFloat(math.Abs(v), 'f', 0, 64))
+	}
+	if ok {
+		return almacenado, v, true
+	}
+	v, ok = parseNumber(visible)
+	return visible, v, ok
 }
 
 func writeRow(f *excelize.File, sheet string, row int, vals ...string) error {

@@ -2,9 +2,12 @@ package excel
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/xuri/excelize/v2"
 )
 
 // fixture localiza migration/goldens/fixtures/<name>, generado por la versión
@@ -123,5 +126,54 @@ func TestRoundTripRecetas(t *testing.T) {
 	}
 	if len(out) != 2 || out[0] != in[0] || out[1].RecetaNombre != "AGUA" || out[1].Cantidad != 0 {
 		t.Fatalf("round-trip = %+v", out)
+	}
+}
+
+// La cantidad sale del valor almacenado, no de cómo lo muestra la celda.
+func TestParseVentas_CeldasConFormato(t *testing.T) {
+	f := excelize.NewFile()
+	defer f.Close()
+	miles, fecha, sinDec := "#,##0.00", "dd/mm/yyyy", "0"
+	casos := []struct {
+		valor   any
+		formato *string
+		cant    float64
+		valida  bool
+	}{
+		{1234, &miles, 1234, true},
+		{7, nil, 7, true},
+		{"8", nil, 8, true}, // número guardado como texto
+		{2.5, &sinDec, 2.5, true},
+		{46082, &fecha, 0, false}, // una fecha no es una cantidad
+		{"", nil, 0, false},
+	}
+	_ = f.SetSheetRow("Sheet1", "A1", &[]any{"Nombre", "Cantidad"})
+	for i, c := range casos {
+		ref := fmt.Sprintf("B%d", i+2)
+		_ = f.SetCellValue("Sheet1", fmt.Sprintf("A%d", i+2), "X")
+		_ = f.SetCellValue("Sheet1", ref, c.valor)
+		if c.formato != nil {
+			st, err := f.NewStyle(&excelize.Style{CustomNumFmt: c.formato})
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = f.SetCellStyle("Sheet1", ref, ref, st)
+		}
+	}
+	var buf bytes.Buffer
+	if err := f.Write(&buf); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := ParseVentas(&buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != len(casos) {
+		t.Fatalf("filas = %d, se esperaban %d", len(rows), len(casos))
+	}
+	for i, c := range casos {
+		if r := rows[i]; r.CantidadValida != c.valida || (c.valida && r.Cantidad != c.cant) {
+			t.Errorf("%v: %+v", c.valor, r)
+		}
 	}
 }
