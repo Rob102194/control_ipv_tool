@@ -35,6 +35,10 @@ type Deps struct {
 	// servidor web: el handler responde que no está disponible, y el
 	// frontend sigue ofreciendo escribir la ruta a mano como alternativa.
 	PickFolder func(ctx context.Context) (string, error)
+	// Negocios, si se indica, habilita /api/negocios (selector de negocios, solo
+	// en escritorio). nil: la lista responde que no está disponible y el resto
+	// devuelve un error explicándolo.
+	Negocios NegociosManager
 }
 
 // NewRouter arma el http.Handler de la aplicación: middleware transversal, el
@@ -51,7 +55,7 @@ func NewRouter(d Deps) http.Handler {
 	r.Get("/healthz", healthHandler(d))
 
 	if d.Services != nil {
-		a := &api{svc: d.Services, logger: d.Logger, backups: d.Backups, pickFolder: d.PickFolder}
+		a := &api{svc: d.Services, logger: d.Logger, backups: d.Backups, pickFolder: d.PickFolder, negocios: d.Negocios}
 		r.Route("/api", func(r chi.Router) {
 			if d.AuthMiddleware != nil {
 				r.Use(d.AuthMiddleware)
@@ -128,6 +132,14 @@ func mountAPI(r chi.Router, a *api) {
 	// Configuración del negocio (nuevo, sin paridad con la versión Python)
 	r.Get("/configuracion", a.configuracionGet)
 	r.Put("/configuracion", a.configuracionUpdate)
+
+	// Negocios (nuevo, sin paridad con la versión Python). Ninguno de estos
+	// handlers debe tocar la BD: appboot.GestorNegocios los deja pasar mientras
+	// la cambia.
+	r.Get("/negocios", a.negociosList)
+	r.Post("/negocios", a.negociosCreate)
+	r.Post("/negocios/{id}/activar", a.negociosActivar)
+	r.Delete("/negocios/{id}", a.negociosQuitar)
 
 	// Backups (nuevo, sin paridad con la versión Python)
 	r.Get("/backups", a.backupsList)

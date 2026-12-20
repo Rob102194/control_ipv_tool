@@ -14,9 +14,23 @@ const apiClient = axios.create({
   }
 });
 
+// Id del negocio al que pertenece lo que se ve en pantalla: el de la primera
+// respuesta tras cargar la página. Se devuelve en cada petición para que el
+// backend rechace las de una pantalla que quedó abierta de otro negocio. Al
+// cambiar de negocio se recarga la página entera, y esto vuelve a empezar.
+let negocioId = null;
+
+apiClient.interceptors.request.use(config => {
+  if (negocioId) config.headers['X-Negocio-ID'] = negocioId;
+  return config;
+});
+
 // Interceptor para manejar errores de respuesta de forma centralizada.
 apiClient.interceptors.response.use(
-  response => response,
+  response => {
+    negocioId ??= response.headers['x-negocio-id'] || null;
+    return response;
+  },
   error => {
     // Aquí se podrían manejar errores específicos, como 401, 403, 500, etc.
     // Por ejemplo, redirigir al login si se recibe un 401 Unauthorized.

@@ -29,6 +29,7 @@ type api struct {
 	logger     *slog.Logger
 	backups    BackupManager
 	pickFolder func(ctx context.Context) (string, error)
+	negocios   NegociosManager
 }
 
 func (a *api) fail(w http.ResponseWriter, r *http.Request, err error) {
@@ -504,10 +505,19 @@ func (a *api) configuracionUpdate(w http.ResponseWriter, r *http.Request) {
 	if !a.decode(w, r, &in) {
 		return
 	}
+	if a.negocios != nil && in.NombreNegocio != nil {
+		if err := a.negocios.ValidarNombre(r.Context(), *in.NombreNegocio); err != nil {
+			a.fail(w, r, err)
+			return
+		}
+	}
 	c, err := a.svc.Configuracion.Actualizar(r.Context(), in.NombreNegocio, in.BackupDir)
 	if err != nil {
 		a.fail(w, r, err)
 		return
+	}
+	if a.negocios != nil && in.NombreNegocio != nil {
+		a.negocios.NombreCambiado(r.Context())
 	}
 	respondJSON(w, http.StatusOK, toConfiguracionDTO(c))
 }

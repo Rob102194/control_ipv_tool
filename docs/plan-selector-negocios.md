@@ -1,7 +1,7 @@
 # Ficha de ejecución: correcciones previas y selector de negocios
 
 - **Fecha:** 2026-12-20
-- **Estado:** fases 1, 2 y 3 implementadas en la rama `backups-seguros`
+- **Estado:** fases 1 a 4 implementadas en la rama `backups-seguros`
 - **Versión de partida:** 0.2.9
 
 ## Objetivo
@@ -28,7 +28,7 @@ importación de ventas, porque el selector haría más probables los de backups.
 | 1 | Backups seguros | — | ☑ (falta probar en Windows) |
 | 2 | Importación de ventas | — | ☑ |
 | 3 | Registro de negocios y cambio en caliente (backend) | 1 | ☑ |
-| 4 | API y escritorio | 3 | ☐ |
+| 4 | API y escritorio | 3 | ☑ (falta probar en Windows) |
 | 5 | Interfaz | 4 | ☐ |
 | 6 | Documentación, prueba manual y release | 1–5 | ☐ |
 
@@ -151,17 +151,17 @@ presente (debe nacer vacío).
 Renombrar sigue usando `PUT /api/configuracion`, que además actualiza la copia
 del nombre en el registro.
 
-- [ ] Capacidad opcional `Negocios` en `httpapi.Deps`, con el mismo patrón que
+- [x] Capacidad opcional `Negocios` en `httpapi.Deps`, con el mismo patrón que
       `Backups`: si es `nil`, error de dominio explicativo.
-- [ ] Cabecera `X-Negocio-ID` en las peticiones del frontend. Si no coincide
+- [x] Cabecera `X-Negocio-ID` en las peticiones del frontend. Si no coincide
       con el activo, 409: evita que una pantalla antigua escriba en el negocio
       equivocado. Sin cabecera, la petición se acepta.
-- [ ] `cmd/desktop`: calcular `SingleInstanceLock` con la carpeta de datos, no
+- [x] `cmd/desktop`: calcular `SingleInstanceLock` con la carpeta de datos, no
       con la ruta de la BD.
-- [ ] Actualizar el título de la ventana al cambiar o renombrar.
-- [ ] Si `CONTROL_IPV_DB_PATH` está fijada, desactivar el selector y mantener
+- [x] Actualizar el título de la ventana al cambiar o renombrar.
+- [x] Si `CONTROL_IPV_DB_PATH` está fijada, desactivar el selector y mantener
       el bloqueo por ruta de BD, como hoy.
-- [ ] `cmd/server`: dejar la capacidad en `nil`.
+- [x] `cmd/server`: dejar la capacidad en `nil`.
 
 **Hecho cuando** pasan los tests HTTP de cada ruta, del modo sin selector y de
 la cabecera que no coincide, y `make desktop-compile` funciona.
@@ -175,6 +175,9 @@ la cabecera que no coincide, y `make desktop-compile` funciona.
 - [ ] Si hay cambios sin guardar en la hoja de IPV, pedir confirmación.
 - [ ] Al cambiar, ir al inicio con una recarga completa y limpiar las
       posiciones de scroll de `sessionStorage`. El tema claro/oscuro se conserva.
+- [ ] Mostrar el aviso del arranque (`aviso` en `GET /api/negocios`).
+- [ ] Mensaje claro, para toda la app, cuando una petición se rechaza por ser de
+      una pantalla de otro negocio (hoy cada vista muestra su error genérico).
 - [ ] Ocultar el selector cuando la capacidad no esté disponible.
 
 **Archivos:** `frontend/src/App.jsx`, `frontend/src/api/client.js`, un nuevo

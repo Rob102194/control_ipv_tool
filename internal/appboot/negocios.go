@@ -2,6 +2,7 @@ package appboot
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -34,15 +35,23 @@ type GestorNegocios struct {
 	opts    Options
 	espera  time.Duration
 
-	// mu serializa las operaciones sobre negocios y protege reg, activoID y aviso.
-	mu       sync.Mutex
-	reg      platform.RegistroNegocios
-	activoID string
-	aviso    string
+	// ops serializa crear, activar, quitar y cerrar, que pueden tardar.
+	ops sync.Mutex
+	// mu protege reg y aviso, solo durante momentos breves: lo usan peticiones
+	// que Activar está esperando. Si hacen falta los dos, ops va primero.
+	mu    sync.Mutex
+	reg   platform.RegistroNegocios
+	aviso string
 
-	// activa solo se cambia con la puerta cerrada.
-	activa atomic.Pointer[App]
-	puerta puerta
+	// abierto solo se cambia con la puerta cerrada.
+	abierto atomic.Pointer[negocioAbierto]
+	puerta  puerta
+}
+
+// negocioAbierto une la App con su id para que nunca se lean descoordinados.
+type negocioAbierto struct {
+	id  string
+	app *App
 }
 
 // NuevoGestor abre el último negocio usado. Si no se puede, abre el principal y
@@ -72,8 +81,7 @@ func NuevoGestor(cfg platform.Config, logger *slog.Logger, opts Options) (*Gesto
 	if err != nil {
 		return nil, err
 	}
-	g.activa.Store(app)
-	g.activoID = id
+	g.abierto.Store(&negocioAbierto{id: id, app: app})
 
 	// reg.Ultimo no se toca aunque se haya abierto el principal: si el fallo era
 	// pasajero, el próximo arranque vuelve al negocio de siempre.
@@ -99,6 +107,7 @@ func (g *GestorNegocios) abrir(id string) (*App, error) {
 func (g *GestorNegocios) construir(id, ruta string) (*App, error) {
 	cfg, opts := g.cfg, g.opts
 	cfg.DataDir, cfg.DBPath = g.dataDir, ruta
+	opts.Negocios = g
 	if id != platform.NegocioPrincipal {
 		opts.SinImportarLegado = true
 		opts.NegocioID = id
@@ -107,15 +116,16 @@ func (g *GestorNegocios) construir(id, ruta string) (*App, error) {
 }
 
 // sincronizarNombre copia al registro en memoria el nombre del negocio activo.
-// Solo se puede renombrar el activo, así que basta con hacerlo al abrirlo y
-// antes de usar o guardar el registro. Requiere mu.
+// Solo se puede renombrar el activo, así que basta con hacerlo al abrirlo, al
+// renombrarlo y antes de usar el registro. Requiere mu.
 func (g *GestorNegocios) sincronizarNombre(ctx context.Context) {
-	c, err := g.activa.Load().Services.Configuracion.Obtener(ctx)
+	activo := g.abierto.Load()
+	c, err := activo.app.Services.Configuracion.Obtener(ctx)
 	if err != nil {
 		g.logger.Warn("no se pudo leer el nombre del negocio activo", "err", err)
 		return
 	}
-	g.reg.Negocios[g.reg.Buscar(g.activoID)].Nombre = c.NombreNegocio
+	g.reg.Negocios[g.reg.Buscar(activo.id)].Nombre = c.NombreNegocio
 }
 
 // Listar devuelve los negocios y el id del activo.
@@ -123,7 +133,7 @@ func (g *GestorNegocios) Listar(ctx context.Context) ([]platform.Negocio, string
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.sincronizarNombre(ctx)
-	return g.reg.Clonar().Negocios, g.activoID
+	return g.reg.Clonar().Negocios, g.abierto.Load().id
 }
 
 // Aviso devuelve el problema ocurrido al arrancar, o "".
@@ -133,14 +143,61 @@ func (g *GestorNegocios) Aviso() string {
 	return g.aviso
 }
 
+// DataDir es la carpeta de datos que contiene todos los negocios.
+func (g *GestorNegocios) DataDir() string { return g.dataDir }
+
 // Activa devuelve la App del negocio abierto. No debe guardarse: deja de valer
 // al cambiar de negocio.
-func (g *GestorNegocios) Activa() *App { return g.activa.Load() }
+func (g *GestorNegocios) Activa() *App { return g.abierto.Load().app }
+
+// ValidarNombre comprueba que el negocio activo se pueda llamar así: dos con el
+// mismo nombre no se distinguirían en el selector.
+func (g *GestorNegocios) ValidarNombre(_ context.Context, nombre string) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.nombreLibre(nombre, g.abierto.Load().id)
+}
+
+// nombreLibre requiere mu. exceptoID es el negocio que lleva ese nombre, o "".
+func (g *GestorNegocios) nombreLibre(nombre, exceptoID string) error {
+	nombre = strings.TrimSpace(nombre)
+	for _, n := range g.reg.Negocios {
+		if nombre != "" && n.ID != exceptoID && strings.EqualFold(n.Nombre, nombre) {
+			return domain.Conflictf("Ya existe un negocio llamado «%s».", n.Nombre)
+		}
+	}
+	return nil
+}
+
+// NombreCambiado se llama después de renombrar el negocio activo. El nombre ya
+// está guardado en su BD: si falla la copia del registro, se corregirá sola.
+func (g *GestorNegocios) NombreCambiado(ctx context.Context) {
+	g.mu.Lock()
+	g.sincronizarNombre(ctx)
+	if err := platform.GuardarRegistro(g.dataDir, g.reg); err != nil {
+		g.logger.Warn("no se pudo guardar el registro de negocios", "err", err)
+	}
+	g.mu.Unlock()
+	g.avisarCambio()
+}
+
+// NombreActivo devuelve el nombre del negocio abierto, o "" si no tiene.
+func (g *GestorNegocios) NombreActivo() string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.reg.Negocios[g.reg.Buscar(g.abierto.Load().id)].Nombre
+}
+
+func (g *GestorNegocios) avisarCambio() {
+	if g.opts.AlCambiarNegocio != nil {
+		g.opts.AlCambiarNegocio(g.NombreActivo())
+	}
+}
 
 // Crear añade un negocio vacío, sin cambiar a él.
 func (g *GestorNegocios) Crear(ctx context.Context, nombre string) (platform.Negocio, error) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
+	g.ops.Lock()
+	defer g.ops.Unlock()
 
 	nombre = strings.TrimSpace(nombre)
 	if nombre == "" {
@@ -149,11 +206,12 @@ func (g *GestorNegocios) Crear(ctx context.Context, nombre string) (platform.Neg
 	if err := (domain.Configuracion{NombreNegocio: nombre}).Validar(); err != nil {
 		return platform.Negocio{}, err
 	}
+	g.mu.Lock()
 	g.sincronizarNombre(ctx)
-	for _, n := range g.reg.Negocios {
-		if strings.EqualFold(n.Nombre, nombre) {
-			return platform.Negocio{}, domain.Conflictf("Ya existe un negocio llamado «%s».", n.Nombre)
-		}
+	err := g.nombreLibre(nombre, "")
+	g.mu.Unlock()
+	if err != nil {
+		return platform.Negocio{}, err
 	}
 
 	n := platform.Negocio{ID: platform.UUIDGen{}.New(), Nombre: nombre}
@@ -161,11 +219,9 @@ func (g *GestorNegocios) Crear(ctx context.Context, nombre string) (platform.Neg
 	if err := os.MkdirAll(filepath.Dir(ruta), 0o755); err != nil {
 		return platform.Negocio{}, fmt.Errorf("creando la carpeta del negocio: %w", err)
 	}
-	err := g.inicializar(ctx, n, ruta)
+	err = g.inicializar(ctx, n, ruta)
 	if err == nil {
-		reg := g.reg.Clonar()
-		reg.Negocios = append(reg.Negocios, n)
-		err = g.guardar(reg)
+		err = g.modificar(func(r *platform.RegistroNegocios) { r.Negocios = append(r.Negocios, n) })
 	}
 	if err != nil {
 		// La carpeta es de este intento (id recién generado): no hay datos.
@@ -195,70 +251,100 @@ func (g *GestorNegocios) inicializar(ctx context.Context, n platform.Negocio, ru
 // No se puede llamar desde una petición contada por la puerta, porque se
 // esperaría a sí misma (ver ServeHTTP).
 func (g *GestorNegocios) Activar(ctx context.Context, id string) error {
-	g.mu.Lock()
-	defer g.mu.Unlock()
+	if err := g.activar(ctx, id); err != nil {
+		return err
+	}
+	// Sin candados: la ventana puede hacer esperar a quien cambia su título.
+	g.avisarCambio()
+	return nil
+}
 
-	i := g.reg.Buscar(id)
-	if i < 0 {
+func (g *GestorNegocios) activar(ctx context.Context, id string) error {
+	g.ops.Lock()
+	defer g.ops.Unlock()
+
+	n, ok := g.buscar(id)
+	if !ok {
 		return domain.NotFoundf("No se encontró el negocio.")
 	}
-	if id == g.activoID {
+	if id == g.abierto.Load().id {
 		return nil
 	}
 	nueva, err := g.abrir(id)
 	if err != nil {
 		g.logger.Error("no se pudo abrir el negocio", "negocio", id, "err", err)
-		return domain.Conflictf("No se pudo abrir «%s». Sigues en el negocio anterior.", g.reg.Negocios[i].Visible())
+		return domain.Conflictf("No se pudo abrir «%s». Sigues en el negocio anterior.", n.Visible())
 	}
-
-	if err := g.puerta.cerrar(ctx, g.espera); err != nil {
+	if err := g.cambiarA(ctx, id, nueva); err != nil {
 		_ = nueva.Close()
 		return err
-	}
-	defer g.puerta.abrir()
-
-	g.sincronizarNombre(ctx)
-	reg := g.reg.Clonar()
-	reg.Ultimo = id
-	if err := g.guardar(reg); err != nil {
-		_ = nueva.Close()
-		return err
-	}
-	anterior := g.activa.Swap(nueva)
-	g.activoID = id
-	g.aviso = ""
-	g.sincronizarNombre(ctx)
-	if err := anterior.Close(); err != nil {
-		g.logger.Warn("cerrando el negocio anterior", "err", err)
 	}
 	g.logger.Info("negocio activo", "negocio", id, "db", nueva.DBPath)
 	return nil
 }
 
-// Quitar saca un negocio de la lista. No borra nada del disco.
-func (g *GestorNegocios) Quitar(id string) error {
-	g.mu.Lock()
-	defer g.mu.Unlock()
+// cambiarA sustituye la App abierta por una nueva cuando no queden peticiones
+// en curso. Si devuelve error, no ha cambiado nada. Requiere ops.
+func (g *GestorNegocios) cambiarA(ctx context.Context, id string, nueva *App) error {
+	if err := g.puerta.cerrar(ctx, g.espera); err != nil {
+		return err
+	}
+	defer g.puerta.abrir()
 
-	i := g.reg.Buscar(id)
-	switch {
-	case i < 0:
-		return domain.NotFoundf("No se encontró el negocio.")
-	case id == platform.NegocioPrincipal:
-		return domain.Conflictf("El negocio principal no se puede quitar de la lista.")
-	case id == g.activoID:
-		return domain.Conflictf("No se puede quitar el negocio que está abierto. Cambia antes a otro.")
+	if err := g.modificar(func(r *platform.RegistroNegocios) { r.Ultimo = id }); err != nil {
+		return err
 	}
-	reg := g.reg.Clonar()
-	reg.Negocios = append(reg.Negocios[:i], reg.Negocios[i+1:]...)
-	if reg.Ultimo == id {
-		reg.Ultimo = g.activoID
+	g.mu.Lock()
+	anterior := g.abierto.Swap(&negocioAbierto{id: id, app: nueva})
+	g.aviso = ""
+	g.sincronizarNombre(ctx)
+	g.mu.Unlock()
+	if err := anterior.app.Close(); err != nil {
+		g.logger.Warn("cerrando el negocio anterior", "err", err)
 	}
-	return g.guardar(reg)
+	return nil
 }
 
-// guardar persiste el registro y solo entonces lo adopta. Requiere mu.
-func (g *GestorNegocios) guardar(reg platform.RegistroNegocios) error {
+// Quitar saca un negocio de la lista. No borra nada del disco.
+func (g *GestorNegocios) Quitar(id string) error {
+	g.ops.Lock()
+	defer g.ops.Unlock()
+
+	activo := g.abierto.Load().id
+	if _, ok := g.buscar(id); !ok {
+		return domain.NotFoundf("No se encontró el negocio.")
+	}
+	if id == platform.NegocioPrincipal {
+		return domain.Conflictf("El negocio principal no se puede quitar de la lista.")
+	}
+	if id == activo {
+		return domain.Conflictf("No se puede quitar el negocio que está abierto. Cambia antes a otro.")
+	}
+	return g.modificar(func(r *platform.RegistroNegocios) {
+		i := r.Buscar(id)
+		r.Negocios = append(r.Negocios[:i], r.Negocios[i+1:]...)
+		if r.Ultimo == id {
+			r.Ultimo = activo
+		}
+	})
+}
+
+func (g *GestorNegocios) buscar(id string) (platform.Negocio, bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	i := g.reg.Buscar(id)
+	if i < 0 {
+		return platform.Negocio{}, false
+	}
+	return g.reg.Negocios[i], true
+}
+
+// modificar aplica un cambio al registro: lo persiste y solo entonces lo adopta.
+func (g *GestorNegocios) modificar(cambio func(*platform.RegistroNegocios)) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	reg := g.reg.Clonar()
+	cambio(&reg)
 	if err := platform.GuardarRegistro(g.dataDir, reg); err != nil {
 		return err
 	}
@@ -268,10 +354,15 @@ func (g *GestorNegocios) guardar(reg platform.RegistroNegocios) error {
 
 // Close cierra el negocio activo.
 func (g *GestorNegocios) Close() error {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	return g.activa.Load().Close()
+	g.ops.Lock()
+	defer g.ops.Unlock()
+	return g.abierto.Load().app.Close()
 }
+
+// cabeceraNegocio lleva el id del negocio. Cada respuesta dice de cuál es, y el
+// frontend la devuelve en sus peticiones: si una pantalla quedó abierta de antes
+// de un cambio, se rechazan en vez de escribir en el negocio equivocado.
+const cabeceraNegocio = "X-Negocio-ID"
 
 // ServeHTTP atiende con la App activa. Las peticiones que usan la BD se cuentan,
 // para no cerrarla mientras trabajan, y se rechazan durante un cambio. No se
@@ -280,14 +371,29 @@ func (g *GestorNegocios) Close() error {
 func (g *GestorNegocios) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if usaBD(r.URL.Path) {
 		if !g.puerta.entrar() {
-			w.Header().Set("Content-Type", "application/json; charset=utf-8")
-			w.WriteHeader(http.StatusServiceUnavailable)
-			_, _ = w.Write([]byte(`{"error":"Se está cambiando de negocio. Vuelve a intentarlo."}`))
+			responderError(w, http.StatusServiceUnavailable, "Se está cambiando de negocio. Vuelve a intentarlo.")
 			return
 		}
 		defer g.puerta.salir()
 	}
-	g.activa.Load().Handler.ServeHTTP(w, r)
+	abierto := g.abierto.Load()
+	if usaBD(r.URL.Path) {
+		// Dentro de la puerta el negocio ya no puede cambiar.
+		w.Header().Set(cabeceraNegocio, abierto.id)
+		if id := r.Header.Get(cabeceraNegocio); id != "" && id != abierto.id {
+			g.logger.Warn("petición de una pantalla de otro negocio, rechazada",
+				"method", r.Method, "path", r.URL.Path, "negocio", id, "activo", abierto.id)
+			responderError(w, http.StatusConflict, "Se abrió otro negocio desde otra ventana. Recarga la página para continuar.")
+			return
+		}
+	}
+	abierto.app.Handler.ServeHTTP(w, r)
+}
+
+func responderError(w http.ResponseWriter, codigo int, msg string) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(codigo)
+	_ = json.NewEncoder(w).Encode(map[string]string{"error": msg})
 }
 
 func usaBD(ruta string) bool {

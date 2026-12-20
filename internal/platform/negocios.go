@@ -1,6 +1,7 @@
 package platform
 
 import (
+	"bytes"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -151,11 +152,16 @@ func leerNombreNegocio(dbPath string) string {
 }
 
 // GuardarRegistro escribe el registro de forma atómica: un corte a mitad deja
-// el anterior intacto.
+// el anterior intacto. Si no hay cambios no toca el fichero: al lanzar la app por
+// segunda vez, ese proceso llega hasta aquí antes de ceder el paso a la ventana
+// ya abierta.
 func GuardarRegistro(dataDir string, r RegistroNegocios) error {
 	b, err := json.MarshalIndent(r, "", "  ")
 	if err != nil {
 		return err
+	}
+	if previo, err := os.ReadFile(filepath.Join(dataDir, registroNombre)); err == nil && bytes.Equal(previo, b) {
+		return nil
 	}
 	f, err := os.CreateTemp(dataDir, registroNombre+".*.tmp")
 	if err != nil {

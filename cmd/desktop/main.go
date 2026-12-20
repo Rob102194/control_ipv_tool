@@ -16,6 +16,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"log/slog"
+	"net/http"
+	"path/filepath"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -59,7 +62,7 @@ func main() {
 	// referencia: appboot no sabe nada de Wails, solo invoca esta función.
 	var ctxRef context.Context
 
-	app, err := appboot.NewWithOptions(cfg, logger, appboot.Options{
+	app, err := abrir(cfg, logger, appboot.Options{
 		SPA: web.Handler(),
 		ElegirCarpeta: func(ctx context.Context) (string, error) {
 			if ctxRef == nil {
@@ -70,6 +73,11 @@ func main() {
 				CanCreateDirectories: true,
 			})
 		},
+		AlCambiarNegocio: func(nombre string) {
+			if ctxRef != nil {
+				wruntime.WindowSetTitle(ctxRef, tituloVentana(nombre))
+			}
+		},
 	})
 	if err != nil {
 		logger.Error("no se pudo iniciar la aplicación", "err", err)
@@ -77,26 +85,24 @@ func main() {
 	}
 
 	err = wails.Run(&options.App{
-		Title:     tituloVentana(app),
+		Title:     tituloVentana(app.nombre),
 		Width:     1280,
 		Height:    850,
 		MinWidth:  900,
 		MinHeight: 600,
 		AssetServer: &assetserver.Options{
 			// El router (SPA embebido + /api) es el asset server de Wails.
-			Handler: app.Handler,
+			Handler: app.handler,
 		},
 		SingleInstanceLock: &options.SingleInstanceLock{
 			// El candado de instancia única es un mutex/lock a nivel de
 			// sistema operativo (ver wails/v2 internal/frontend/desktop/*)
-			// identificado por este UniqueId. Si fuera un string fijo, dos
-			// negocios con bases de datos distintas (CONTROL_IPV_DATA_DIR)
-			// no podrían tener cada uno su propia ventana abierta a la vez:
-			// el segundo lanzamiento solo traería al frente al primero. Al
-			// derivarlo de la ruta de la BD, cada negocio tiene su propio
-			// candado (se puede abrir una vez cada uno en paralelo), pero
-			// abrir el MISMO negocio dos veces sigue bloqueado como antes.
-			UniqueId: "com.control-ipv.desktop." + hashCorto(app.DBPath),
+			// identificado por este UniqueId. Se deriva de la carpeta de
+			// datos y no de la BD: desde una misma ventana se puede cambiar
+			// de negocio, así que dos ventanas sobre la misma carpeta
+			// podrían acabar en la misma BD. Copias portables en carpetas
+			// distintas siguen pudiendo abrirse en paralelo.
+			UniqueId: "com.control-ipv.desktop." + hashCorto(absoluta(app.candado)),
 			OnSecondInstanceLaunch: func(options.SecondInstanceData) {
 				if ctxRef != nil {
 					wruntime.WindowUnminimise(ctxRef)
@@ -106,15 +112,53 @@ func main() {
 		},
 		OnStartup: func(ctx context.Context) {
 			ctxRef = ctx
-			logger.Info("escritorio listo", "db", app.DBPath)
+			logger.Info("escritorio listo", "datos", app.candado)
 		},
 		OnShutdown: func(context.Context) {
-			_ = app.Close()
+			_ = app.cerrar()
 		},
 	})
 	if err != nil {
 		logger.Error("Wails terminó con error", "err", err)
 	}
+}
+
+// aplicacion es lo que la ventana necesita, haya o no selector de negocios.
+type aplicacion struct {
+	handler http.Handler
+	cerrar  func() error
+	nombre  string // del negocio abierto al arrancar
+	candado string // ruta que no pueden compartir dos ventanas
+}
+
+// abrir arma la aplicación con selector de negocios, salvo que
+// CONTROL_IPV_DB_PATH fije una BD concreta.
+func abrir(cfg platform.Config, logger *slog.Logger, opts appboot.Options) (aplicacion, error) {
+	if cfg.DBPath != "" {
+		app, err := appboot.NewWithOptions(cfg, logger, opts)
+		if err != nil {
+			return aplicacion{}, err
+		}
+		nombre := ""
+		if c, err := app.Services.Configuracion.Obtener(context.Background()); err == nil {
+			nombre = c.NombreNegocio
+		}
+		return aplicacion{handler: app.Handler, cerrar: app.Close, nombre: nombre, candado: app.DBPath}, nil
+	}
+	g, err := appboot.NuevoGestor(cfg, logger, opts)
+	if err != nil {
+		return aplicacion{}, err
+	}
+	return aplicacion{handler: g, cerrar: g.Close, nombre: g.NombreActivo(), candado: g.DataDir()}, nil
+}
+
+// absoluta evita que una ruta relativa dé candados distintos, o iguales por
+// casualidad, según la carpeta desde la que se lance la app.
+func absoluta(ruta string) string {
+	if abs, err := filepath.Abs(ruta); err == nil {
+		return abs
+	}
+	return ruta
 }
 
 // hashCorto reduce una ruta a un identificador corto y estable, apto para
@@ -125,22 +169,13 @@ func hashCorto(s string) string {
 	return hex.EncodeToString(suma[:8])
 }
 
-// tituloVentana arma "Control IPV" o "Control IPV — <negocio>" según el
-// ajuste guardado en la BD de este proceso. Importa sobre todo cuando hay
-// varias instancias abiertas a la vez (una por negocio, ver
-// SingleInstanceLock más abajo): sin esto, Windows/macOS muestran "Control
-// IPV" en la barra de tareas y el selector de ventanas para todas, sin forma
-// de distinguir cuál es cuál antes de hacer clic. Se lee una sola vez al
-// arrancar; si el usuario cambia el nombre desde la app, el título de la
-// ventana se actualiza recién al reabrirla.
-func tituloVentana(app *appboot.App) string {
+// tituloVentana arma "Control IPV" o "Control IPV — <negocio>". Importa sobre
+// todo con varias ventanas abiertas a la vez (copias portables): sin el nombre,
+// la barra de tareas las mostraría todas iguales.
+func tituloVentana(nombre string) string {
 	const base = "Control IPV"
-	if app.Services == nil {
+	if nombre == "" {
 		return base
 	}
-	cfg, err := app.Services.Configuracion.Obtener(context.Background())
-	if err != nil || cfg.NombreNegocio == "" {
-		return base
-	}
-	return base + " — " + cfg.NombreNegocio
+	return base + " — " + nombre
 }

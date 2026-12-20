@@ -53,6 +53,12 @@ type Options struct {
 	// NegocioID es la identidad que recibe la BD si aún no tiene una (vacío:
 	// se genera).
 	NegocioID string
+	// Negocios habilita /api/negocios. Lo pone GestorNegocios; nil en el
+	// servidor web, donde cambiar de negocio afectaría a todos los usuarios.
+	Negocios httpapi.NegociosManager
+	// AlCambiarNegocio, si se indica, recibe el nombre del negocio activo cada vez
+	// que se cambia de negocio o se renombra (título de la ventana).
+	AlCambiarNegocio func(nombre string)
 }
 
 // New construye la App: resuelve el directorio de datos, importa la BD legada si
@@ -113,6 +119,7 @@ func NewWithOptions(cfg platform.Config, logger *slog.Logger, opts Options) (*Ap
 		AuthMiddleware: opts.AuthMiddleware,
 		Backups:        bm,
 		PickFolder:     opts.ElegirCarpeta,
+		Negocios:       opts.Negocios,
 	})
 
 	return &App{Handler: router, DB: db, DBPath: dbPath, Logger: logger, Services: services}, nil
