@@ -18,13 +18,27 @@ SQLite. Se cambia desde la barra superior; se crean, renombran y quitan en
 
 ```
 <carpeta de datos>/
-  inventario.db              el negocio principal (la BD que ya existía)
-  negocios/<id>/inventario.db  cada negocio añadido
-  negocios.json              lista de negocios y último abierto
+  negocios.json                      lista de negocios y último abierto
+  negocios/
+    restaurante-tablazo/
+      inventario.db                  todos los datos de ese negocio
+      backups/                       sus backups, si no se elige otra carpeta
+    restaurante-fuego-lento/
+      ...
+  en-uso.lock                        vacío; evita que dos ventanas se estorben
 ```
 
-- **Actualizar no mueve nada**: la BD existente pasa a ser el negocio
-  principal, que no se puede quitar de la lista.
+- **La carpeta lleva el nombre del negocio** (sin tildes ni espacios). Al
+  renombrarlo, la carpeta se renombra en el siguiente arranque.
+- **Actualizar desde una versión anterior**: la BD estaba suelta en
+  `<carpeta de datos>/inventario.db`. Al arrancar, la app la mueve con sus
+  backups a la carpeta de su negocio. Si no puede (p. ej. está abierta en otro
+  programa), la deja donde está y sigue funcionando. Una versión anterior ya no
+  la encontraría: para volver atrás hay que ponerla de nuevo en la raíz.
+- **Instalar una BD a mano**: con la app cerrada, dejarla como
+  `<carpeta de datos>/inventario.db`. Al arrancar se añade como un negocio más.
+- En una instalación nueva la BD se crea en la raíz y pasa a su carpeta en el
+  segundo arranque, cuando ya suele tener nombre.
 - **Quitar un negocio solo lo saca de la lista**; su carpeta sigue en disco. La
   app no ofrece volver a añadirlo. Para recuperarlo: cerrar la app y borrar
   `negocios.json`, que se reconstruye con todas las BD que encuentre (volverán a
@@ -32,12 +46,11 @@ SQLite. Se cambia desde la barra superior; se crean, renombran y quitan en
 - Solo hay un negocio abierto a la vez por carpeta de datos. Al cambiar se
   recarga la página entera, y el backend rechaza con 409 las peticiones de una
   pantalla que siga en el negocio anterior (cabecera `X-Negocio-ID`).
-- Si el último negocio no se puede abrir, se abre el principal y se avisa.
+- Si el último negocio no se puede abrir, se abre otro y se avisa.
 - Con `CONTROL_IPV_DB_PATH` fijada no hay selector: se usa solo esa BD.
-- Una versión anterior a esta solo ve el negocio principal.
 
 La lógica está en `internal/appboot/negocios.go` (`GestorNegocios`) y el
-registro en `internal/platform/negocios.go`.
+registro y las carpetas en `internal/platform/negocios.go` y `ordenar.go`.
 
 ## Modo portable (una carpeta de datos por copia)
 

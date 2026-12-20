@@ -43,6 +43,9 @@ type GestorNegocios struct {
 	reg   platform.RegistroNegocios
 	aviso string
 
+	// soltar libera la carpeta de datos (nil: la tiene otra ventana).
+	soltar func()
+
 	// abierto solo se cambia con la puerta cerrada.
 	abierto atomic.Pointer[negocioAbierto]
 	puerta  puerta
@@ -54,9 +57,10 @@ type negocioAbierto struct {
 	app *App
 }
 
-// NuevoGestor abre el último negocio usado. Si no se puede, abre el principal y
-// lo cuenta en Aviso, para no dejar al usuario sin poder entrar.
-func NuevoGestor(cfg platform.Config, logger *slog.Logger, opts Options) (*GestorNegocios, error) {
+// NuevoGestor ordena las carpetas de los negocios y abre el último usado. Si no
+// se puede abrir, prueba con los demás y lo cuenta en Aviso, para no dejar al
+// usuario sin poder entrar.
+func NuevoGestor(cfg platform.Config, logger *slog.Logger, opts Options) (_ *GestorNegocios, err error) {
 	if cfg.DBPath != "" {
 		return nil, errors.New("con CONTROL_IPV_DB_PATH la base de datos es fija y no se puede cambiar de negocio")
 	}
@@ -64,26 +68,47 @@ func NuevoGestor(cfg platform.Config, logger *slog.Logger, opts Options) (*Gesto
 	if err != nil {
 		return nil, err
 	}
+	// Al lanzar la app por segunda vez, ese proceso pasa por aquí antes de ceder el
+	// paso a la ventana ya abierta: sin el bloqueo le movería las carpetas.
+	soltar, bloqueado := platform.BloquearDataDir(dataDir)
+	defer func() {
+		if err != nil && soltar != nil {
+			soltar()
+		}
+	}()
 	reg, err := platform.CargarRegistro(dataDir, logger)
 	if err != nil {
 		return nil, err
 	}
-	g := &GestorNegocios{dataDir: dataDir, cfg: cfg, logger: logger, opts: opts, espera: esperaCambio, reg: reg}
+	if bloqueado {
+		reg = platform.OrdenarCarpetas(context.Background(), dataDir, reg, logger)
+	}
+	g := &GestorNegocios{dataDir: dataDir, cfg: cfg, logger: logger, opts: opts, espera: esperaCambio, reg: reg, soltar: soltar}
 
 	id := reg.Ultimo
 	app, err := g.abrir(id)
-	if err != nil && id != platform.NegocioPrincipal {
-		logger.Error("no se pudo abrir el último negocio; se abre el principal", "negocio", id, "err", err)
-		g.aviso = fmt.Sprintf("No se pudo abrir «%s». Se abrió el negocio principal.", reg.Negocios[reg.Buscar(id)].Visible())
-		id = platform.NegocioPrincipal
-		app, err = g.abrir(id)
+	if err != nil {
+		logger.Error("no se pudo abrir el último negocio", "negocio", id, "err", err)
+		for _, n := range reg.Negocios {
+			if n.ID == reg.Ultimo {
+				continue
+			}
+			otra, oerr := g.abrir(n.ID)
+			if oerr != nil {
+				logger.Error("no se pudo abrir el negocio", "negocio", n.ID, "err", oerr)
+				continue
+			}
+			g.aviso = fmt.Sprintf("No se pudo abrir «%s». Se abrió «%s».", reg.Negocios[reg.Buscar(id)].Visible(), n.Visible())
+			id, app, err = n.ID, otra, nil
+			break
+		}
 	}
 	if err != nil {
 		return nil, err
 	}
 	g.abierto.Store(&negocioAbierto{id: id, app: app})
 
-	// reg.Ultimo no se toca aunque se haya abierto el principal: si el fallo era
+	// reg.Ultimo no se toca aunque se haya abierto otro: si el fallo era
 	// pasajero, el próximo arranque vuelve al negocio de siempre.
 	g.sincronizarNombre(context.Background())
 	if err := platform.GuardarRegistro(dataDir, g.reg); err != nil {
@@ -95,8 +120,9 @@ func NuevoGestor(cfg platform.Config, logger *slog.Logger, opts Options) (*Gesto
 // abrir construye la App de un negocio ya existente.
 func (g *GestorNegocios) abrir(id string) (*App, error) {
 	ruta := platform.RutaDBNegocio(g.dataDir, id)
-	if id != platform.NegocioPrincipal {
-		// sqlite crearía una BD vacía y parecería que se perdieron los datos.
+	if id != platform.NegocioPrincipal || g.reg.Mudanza != nil {
+		// sqlite crearía una BD vacía y parecería que se perdieron los datos. El
+		// principal sí puede estrenarse, salvo que otra ventana lo esté moviendo.
 		if _, err := os.Stat(ruta); err != nil {
 			return nil, fmt.Errorf("base de datos del negocio %s: %w", id, err)
 		}
@@ -110,7 +136,6 @@ func (g *GestorNegocios) construir(id, ruta string) (*App, error) {
 	opts.Negocios = g
 	if id != platform.NegocioPrincipal {
 		opts.SinImportarLegado = true
-		opts.NegocioID = id
 	}
 	return NewWithOptions(cfg, g.logger, opts)
 }
@@ -209,14 +234,19 @@ func (g *GestorNegocios) Crear(ctx context.Context, nombre string) (platform.Neg
 	g.mu.Lock()
 	g.sincronizarNombre(ctx)
 	err := g.nombreLibre(nombre, "")
+	reg := g.reg.Clonar()
 	g.mu.Unlock()
 	if err != nil {
 		return platform.Negocio{}, err
 	}
 
-	n := platform.Negocio{ID: platform.UUIDGen{}.New(), Nombre: nombre}
+	n := platform.Negocio{ID: platform.IDLibre(g.dataDir, nombre, reg), Nombre: nombre}
 	ruta := platform.RutaDBNegocio(g.dataDir, n.ID)
-	if err := os.MkdirAll(filepath.Dir(ruta), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(filepath.Dir(ruta)), 0o755); err != nil {
+		return platform.Negocio{}, fmt.Errorf("creando la carpeta de negocios: %w", err)
+	}
+	// Mkdir falla si ya existe: más abajo se borra si algo sale mal.
+	if err := os.Mkdir(filepath.Dir(ruta), 0o755); err != nil {
 		return platform.Negocio{}, fmt.Errorf("creando la carpeta del negocio: %w", err)
 	}
 	err = g.inicializar(ctx, n, ruta)
@@ -224,7 +254,7 @@ func (g *GestorNegocios) Crear(ctx context.Context, nombre string) (platform.Neg
 		err = g.modificar(func(r *platform.RegistroNegocios) { r.Negocios = append(r.Negocios, n) })
 	}
 	if err != nil {
-		// La carpeta es de este intento (id recién generado): no hay datos.
+		// La carpeta es de este intento (recién creada): no hay datos.
 		if rerr := os.RemoveAll(filepath.Dir(ruta)); rerr != nil {
 			g.logger.Warn("no se pudo limpiar el negocio a medio crear", "err", rerr)
 		}
@@ -315,7 +345,7 @@ func (g *GestorNegocios) Quitar(id string) error {
 		return domain.NotFoundf("No se encontró el negocio.")
 	}
 	if id == platform.NegocioPrincipal {
-		return domain.Conflictf("El negocio principal no se puede quitar de la lista.")
+		return domain.Conflictf("Este negocio todavía no se puede quitar de la lista. Cierra y vuelve a abrir la aplicación.")
 	}
 	if id == activo {
 		return domain.Conflictf("No se puede quitar el negocio que está abierto. Cambia antes a otro.")
@@ -352,11 +382,15 @@ func (g *GestorNegocios) modificar(cambio func(*platform.RegistroNegocios)) erro
 	return nil
 }
 
-// Close cierra el negocio activo.
+// Close cierra el negocio activo y libera la carpeta de datos.
 func (g *GestorNegocios) Close() error {
 	g.ops.Lock()
 	defer g.ops.Unlock()
-	return g.abierto.Load().app.Close()
+	err := g.abierto.Load().app.Close()
+	if g.soltar != nil {
+		g.soltar()
+	}
+	return err
 }
 
 // cabeceraNegocio lleva el id del negocio. Cada respuesta dice de cuál es, y el

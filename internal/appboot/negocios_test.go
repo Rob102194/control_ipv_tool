@@ -104,7 +104,7 @@ func TestGestor_CrearYCambiarSinMezclarDatos(t *testing.T) {
 	}
 	crearArea(t, g, "BARRA")
 	c, err := g.Activa().Services.Configuracion.Obtener(ctx)
-	if err != nil || c.NegocioID != b || c.NombreNegocio != "Segundo" {
+	if err != nil || c.NegocioID == "" || c.NombreNegocio != "Segundo" {
 		t.Errorf("configuración = %+v, %v", c, err)
 	}
 
@@ -186,7 +186,7 @@ func TestGestor_ArranqueConUltimoRoto(t *testing.T) {
 	}
 
 	g = abrirGestor(t, dir)
-	if _, activo := g.Listar(ctx); activo != platform.NegocioPrincipal || !strings.Contains(g.Aviso(), "Segundo") {
+	if _, activo := g.Listar(ctx); activo == b || !strings.Contains(g.Aviso(), "Segundo") {
 		t.Errorf("activo = %q, aviso = %q", activo, g.Aviso())
 	}
 	_ = g.Close()
@@ -309,7 +309,7 @@ func TestGestor_ActualizaDesde029(t *testing.T) {
 	}
 
 	g = abrirGestor(t, dir)
-	if got := nombres(g); got != "De siempre" || areas(t, g) != "COCINA" || g.Activa().DBPath != ruta {
+	if got := nombres(g); got != "De siempre" || areas(t, g) != "COCINA" || g.Activa().DBPath != platform.RutaDBNegocio(dir, "de-siempre") {
 		t.Errorf("negocios = %q, áreas = %q, BD = %q", got, areas(t, g), g.Activa().DBPath)
 	}
 }
@@ -449,5 +449,165 @@ func TestGestor_CierraLaBDAnterior(t *testing.T) {
 	}
 	if _, err := os.Stat(anterior.DBPath + "-wal"); err == nil {
 		t.Error("quedó el -wal del negocio anterior")
+	}
+}
+
+func ponerNombre(t *testing.T, g *GestorNegocios, nombre string) {
+	t.Helper()
+	if rec := pedirG(g, "PUT", "/api/configuracion", `{"nombre_negocio":"`+nombre+`"}`); rec.Code != 200 {
+		t.Fatalf("renombrar -> %d %s", rec.Code, rec.Body)
+	}
+}
+
+func existe(ruta string) bool {
+	_, err := os.Stat(ruta)
+	return err == nil
+}
+
+// La BD suelta en la raíz pasa, con sus backups, a la carpeta con su nombre.
+func TestGestor_MueveLaBDDeLaRaiz(t *testing.T) {
+	dir := t.TempDir()
+	g := abrirGestor(t, dir)
+	crearArea(t, g, "COCINA")
+	ponerNombre(t, g, "Café Ñandú")
+	if rec := pedirG(g, "POST", "/api/backups", ""); rec.Code != 201 {
+		t.Fatal(rec.Body)
+	}
+	_ = g.Close()
+	for _, f := range []string{"inventario.db.pre-go.bak", "backups/ajeno.db"} {
+		if err := os.WriteFile(filepath.Join(dir, f), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	g = abrirGestor(t, dir)
+	if _, activo := g.Listar(ctx); activo != "cafe-nandu" || areas(t, g) != "COCINA" || g.Aviso() != "" {
+		t.Errorf("activo = %q, áreas = %q, aviso = %q", activo, areas(t, g), g.Aviso())
+	}
+	if rec := pedirG(g, "GET", "/api/backups", ""); !strings.Contains(rec.Body.String(), "inventario_") {
+		t.Errorf("se perdieron de vista los backups: %s", rec.Body)
+	}
+	if existe(filepath.Join(dir, "inventario.db")) || !existe(filepath.Join(dir, "negocios", "cafe-nandu", "inventario.db.pre-go.bak")) {
+		t.Error("quedaron ficheros del negocio en la raíz")
+	}
+	if !existe(filepath.Join(dir, "backups", "ajeno.db")) {
+		t.Error("se movió o borró un fichero que no es un backup de la app")
+	}
+}
+
+// La carpeta sigue al nombre en el siguiente arranque, sin pisar otra.
+func TestGestor_CarpetaSigueAlNombre(t *testing.T) {
+	dir := t.TempDir()
+	g := abrirGestor(t, dir)
+	a := crearNegocio(t, g, "Bar")
+	if err := g.Quitar(a); err != nil {
+		t.Fatal(err)
+	}
+	b := crearNegocio(t, g, "Uno")
+	activar(t, g, b)
+	crearArea(t, g, "DE UNO")
+	ponerNombre(t, g, "Bar")
+	_ = g.Close()
+
+	for range 2 { // el segundo arranque no mueve nada más
+		g = abrirGestor(t, dir)
+		if _, activo := g.Listar(ctx); activo != "bar-2" || areas(t, g) != "DE UNO" {
+			t.Errorf("activo = %q, áreas = %q", activo, areas(t, g))
+		}
+		_ = g.Close()
+	}
+	if existe(filepath.Join(dir, "negocios", "uno")) || !existe(platform.RutaDBNegocio(dir, "bar")) {
+		t.Error("carpetas inesperadas")
+	}
+}
+
+// Una segunda ventana no puede mover las carpetas que usa la primera.
+func TestGestor_SegundaVentanaNoMueve(t *testing.T) {
+	dir := t.TempDir()
+	g := abrirGestor(t, dir)
+	b := crearNegocio(t, g, "Uno")
+	activar(t, g, b)
+	ponerNombre(t, g, "Dos")
+
+	segunda := abrirGestor(t, dir)
+	_ = segunda.Close()
+	crearArea(t, g, "COCINA")
+	if !existe(platform.RutaDBNegocio(dir, b)) || !existe(filepath.Join(dir, "inventario.db")) {
+		t.Error("la segunda ventana movió carpetas en uso")
+	}
+}
+
+// Si el proceso se corta a mitad de una mudanza, el siguiente arranque la termina
+// o la repite, sin perder datos ni crear negocios de más.
+func TestGestor_MudanzaInterrumpida(t *testing.T) {
+	for _, movida := range []bool{false, true} {
+		dir := t.TempDir()
+		g := abrirGestor(t, dir)
+		crearArea(t, g, "COCINA")
+		ponerNombre(t, g, "Bar")
+		if rec := pedirG(g, "POST", "/api/backups", ""); rec.Code != 201 {
+			t.Fatal(rec.Body)
+		}
+		_ = g.Close()
+		if err := os.WriteFile(filepath.Join(dir, "negocios.json"),
+			[]byte(`{"ultimo":"principal","negocios":[{"id":"principal","nombre":"Bar"}],"mudanza":{"de":"principal","a":"bar"}}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if movida {
+			if err := os.MkdirAll(filepath.Join(dir, "negocios", "bar"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Rename(filepath.Join(dir, "inventario.db"), platform.RutaDBNegocio(dir, "bar")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		g = abrirGestor(t, dir)
+		ns, activo := g.Listar(ctx)
+		if len(ns) != 1 || activo != "bar" || areas(t, g) != "COCINA" {
+			t.Errorf("movida=%v: negocios = %v, activo = %q, áreas = %q", movida, ns, activo, areas(t, g))
+		}
+		if rec := pedirG(g, "GET", "/api/backups", ""); !strings.Contains(rec.Body.String(), "inventario_") {
+			t.Errorf("movida=%v: backups = %s", movida, rec.Body)
+		}
+		_ = g.Close()
+	}
+}
+
+// Si otra versión de la app tiene la BD abierta, se deja donde está.
+func TestGestor_NoMueveUnaBDEnUso(t *testing.T) {
+	dir := t.TempDir()
+	g := abrirGestor(t, dir)
+	crearArea(t, g, "COCINA")
+	_ = g.Close()
+	otra, err := NewWithOptions(platform.Config{DataDir: dir}, slog.New(slog.NewTextHandler(io.Discard, nil)), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer otra.Close()
+	g = abrirGestor(t, dir)
+	if _, activo := g.Listar(ctx); activo != platform.NegocioPrincipal || areas(t, g) != "COCINA" {
+		t.Errorf("activo = %q, áreas = %q", activo, areas(t, g))
+	}
+}
+
+// Una segunda ventana lanzada mientras la primera mueve la BD no debe estrenar
+// otra vacía en la raíz.
+func TestGestor_SegundaVentanaDuranteMudanza(t *testing.T) {
+	dir := t.TempDir()
+	soltar, ok := platform.BloquearDataDir(dir)
+	if !ok {
+		t.Fatal("no se pudo bloquear")
+	}
+	defer soltar()
+	if err := os.WriteFile(filepath.Join(dir, "negocios.json"),
+		[]byte(`{"ultimo":"principal","negocios":[{"id":"principal","nombre":"Bar"}],"mudanza":{"de":"principal","a":"bar"}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if g, err := NuevoGestor(platform.Config{DataDir: dir}, slog.New(slog.NewTextHandler(io.Discard, nil)), Options{}); err == nil {
+		_ = g.Close()
+		t.Error("se esperaba error")
+	}
+	if existe(filepath.Join(dir, "inventario.db")) {
+		t.Error("se creó una BD vacía en la raíz")
 	}
 }

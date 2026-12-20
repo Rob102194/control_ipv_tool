@@ -14,8 +14,9 @@ import (
 )
 
 // NegocioPrincipal es el id, en el registro, del negocio cuya BD es
-// <datadir>/inventario.db: la única que había antes de poder tener varios. No
-// se mueve, para que una versión anterior de la app la siga encontrando.
+// <datadir>/inventario.db: la de una instalación recién estrenada o de una
+// versión anterior. Es provisional: OrdenarCarpetas lo lleva en el siguiente
+// arranque a negocios/<nombre>/, como a los demás.
 const NegocioPrincipal = "principal"
 
 const (
@@ -46,6 +47,8 @@ type RegistroNegocios struct {
 	// Ultimo es el id del último negocio abierto.
 	Ultimo   string    `json:"ultimo"`
 	Negocios []Negocio `json:"negocios"`
+	// Mudanza, si no es nil, es un cambio de carpeta que quedó a medias.
+	Mudanza *Mudanza `json:"mudanza,omitempty"`
 }
 
 // negocioIDRe evita que un id se use para salir de la carpeta de negocios.
@@ -96,31 +99,40 @@ func CargarRegistro(dataDir string, logger *slog.Logger) (RegistroNegocios, erro
 		}
 		return reconstruirRegistro(dataDir)
 	}
-	return r.sanear(), nil
+	return r.sanear(dataDir), nil
 }
 
-// sanear descarta entradas repetidas o con id inválido y garantiza que el
-// negocio principal esté y que Ultimo exista.
-func (r RegistroNegocios) sanear() RegistroNegocios {
-	limpio := RegistroNegocios{Ultimo: r.Ultimo}
+// sanear descarta entradas repetidas o con id inválido y garantiza que haya algún
+// negocio y que Ultimo exista. El principal está si su BD está en la raíz (también
+// si alguien la acaba de copiar ahí) o si no queda ninguna otra en disco: entonces
+// se estrena, para que la app pueda abrirse.
+func (r RegistroNegocios) sanear(dataDir string) RegistroNegocios {
+	limpio := RegistroNegocios{Ultimo: r.Ultimo, Mudanza: r.Mudanza}
 	for _, n := range r.Negocios {
 		if negocioIDRe.MatchString(n.ID) && limpio.Buscar(n.ID) < 0 {
 			limpio.Negocios = append(limpio.Negocios, n)
 		}
 	}
-	if limpio.Buscar(NegocioPrincipal) < 0 {
+	otra := slices.ContainsFunc(limpio.Negocios, func(n Negocio) bool {
+		return n.ID != NegocioPrincipal && fileExists(RutaDBNegocio(dataDir, n.ID))
+	})
+	hace := !otra || fileExists(RutaDBNegocio(dataDir, NegocioPrincipal))
+	if i := limpio.Buscar(NegocioPrincipal); i < 0 && hace {
 		limpio.Negocios = slices.Insert(limpio.Negocios, 0, Negocio{ID: NegocioPrincipal})
+	} else if i >= 0 && !hace && limpio.Mudanza == nil {
+		limpio.Negocios = slices.Delete(limpio.Negocios, i, i+1)
 	}
 	if limpio.Buscar(limpio.Ultimo) < 0 {
-		limpio.Ultimo = NegocioPrincipal
+		limpio.Ultimo = limpio.Negocios[0].ID
 	}
 	return limpio
 }
 
 func reconstruirRegistro(dataDir string) (RegistroNegocios, error) {
-	r := RegistroNegocios{Negocios: []Negocio{{
-		ID: NegocioPrincipal, Nombre: leerNombreNegocio(RutaDBNegocio(dataDir, NegocioPrincipal)),
-	}}}
+	var r RegistroNegocios
+	if ruta := RutaDBNegocio(dataDir, NegocioPrincipal); fileExists(ruta) {
+		r.Negocios = append(r.Negocios, Negocio{ID: NegocioPrincipal, Nombre: leerNombreNegocio(ruta)})
+	}
 	entradas, err := os.ReadDir(filepath.Join(dataDir, negociosDir))
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return RegistroNegocios{}, fmt.Errorf("buscando negocios en disco: %w", err)
@@ -131,7 +143,7 @@ func reconstruirRegistro(dataDir string) (RegistroNegocios, error) {
 			r.Negocios = append(r.Negocios, Negocio{ID: e.Name(), Nombre: leerNombreNegocio(ruta)})
 		}
 	}
-	return r.sanear(), nil
+	return r.sanear(dataDir), nil
 }
 
 // leerNombreNegocio lee el nombre guardado en una BD sin modificarla. Devuelve

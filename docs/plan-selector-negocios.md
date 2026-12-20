@@ -16,7 +16,7 @@ importación de ventas, porque el selector haría más probables los de backups.
 |---|---|
 | Separación de datos | Un fichero SQLite por negocio, sin `negocio_id` en las tablas de negocio |
 | Ventanas | Una por carpeta de datos; las copias portables en carpetas distintas siguen abriéndose en paralelo |
-| BD actual | No se mueve: pasa a ser el primer negocio |
+| BD actual | Al arrancar se mueve a `negocios/<nombre>/`, como las demás (decidido después de la fase 6; antes se quedaba en la raíz) |
 | Quitar un negocio | Solo lo saca de la lista; nunca borra archivos |
 | Web | Selector desactivado (sin autenticación cambiaría el negocio de todos) |
 | Orden | Primero correcciones, después selector |
@@ -111,7 +111,7 @@ seguir pasando sin cambios.
 ```
 
 `negocios.json` guarda id, nombre y último abierto. El id del negocio original
-es `principal`; el de los demás es su `negocio_id`. La ruta no se guarda: se
+es `principal`; el de los demás es el nombre de su carpeta. La ruta no se guarda: se
 deduce del id, lo que permite mover una carpeta portable y evita que un registro
 manipulado apunte fuera del datadir. El nombre de referencia
 es el de `configuracion` en cada BD; el del JSON es una copia para pintar la
@@ -209,12 +209,12 @@ la cabecera que no coincide, y `make desktop-compile` funciona.
 
 | Riesgo | Mitigación |
 |---|---|
-| Pérdida de datos al actualizar | La BD actual no se mueve; prueba sobre copia |
+| Pérdida de datos al actualizar | La BD se mueve con un renombrado, sin reescribirla, y si falla se queda donde estaba; prueba sobre copia |
 | Escribir en el negocio equivocado | Recarga completa y cabecera `X-Negocio-ID` |
 | Windows no deja sustituir una BD abierta | Cerrar conexiones antes de renombrar; probarlo en Windows |
 | Copiar a mano una carpeta de datos duplica el `negocio_id` | Ambas copias compartirían subcarpeta de backups; documentarlo y recomendar crear negocios desde la app |
 | Un negocio quitado de la lista no se puede volver a añadir desde la app | Cerrar la app y borrar `negocios.json`: se reconstruye con todas las BD que haya en disco |
-| Volver a una versión anterior | La app antigua solo vería el negocio original; los demás siguen en disco |
+| Volver a una versión anterior | La app antigua no encontraría los datos: habría que poner la BD de nuevo en la raíz |
 
 ## Fuera de alcance
 

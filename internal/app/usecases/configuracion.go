@@ -40,13 +40,9 @@ func (s *ConfiguracionService) Actualizar(ctx context.Context, nombreNegocio, ba
 }
 
 // AsegurarNegocioID devuelve la identidad de esta BD, generándola si aún no
-// tiene (instalación nueva o BD anterior a la migración 00005). `propuesto` es
-// el id a usar en ese caso; vacío, se genera uno.
-func (s *ConfiguracionService) AsegurarNegocioID(ctx context.Context, propuesto string) (string, error) {
-	if propuesto == "" {
-		propuesto = s.IDs.New()
-	}
-	if err := s.Repos.Configuracion().AsignarNegocioID(ctx, propuesto); err != nil {
+// tiene (instalación nueva o BD anterior a la migración 00005).
+func (s *ConfiguracionService) AsegurarNegocioID(ctx context.Context) (string, error) {
+	if err := s.Repos.Configuracion().AsignarNegocioID(ctx, s.IDs.New()); err != nil {
 		return "", err
 	}
 	// Se relee en vez de devolver el id generado: si ya había uno, manda ese.

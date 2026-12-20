@@ -50,9 +50,6 @@ type Options struct {
 	// aún no existe: un negocio nuevo debe nacer vacío, no con los datos del
 	// original.
 	SinImportarLegado bool
-	// NegocioID es la identidad que recibe la BD si aún no tiene una (vacío:
-	// se genera).
-	NegocioID string
 	// Negocios habilita /api/negocios. Lo pone GestorNegocios; nil en el
 	// servidor web, donde cambiar de negocio afectaría a todos los usuarios.
 	Negocios httpapi.NegociosManager
@@ -101,7 +98,7 @@ func NewWithOptions(cfg platform.Config, logger *slog.Logger, opts Options) (*Ap
 		IDs:   platform.UUIDGen{},
 	})
 
-	negocioID, err := services.Configuracion.AsegurarNegocioID(context.Background(), opts.NegocioID)
+	negocioID, err := services.Configuracion.AsegurarNegocioID(context.Background())
 	if err != nil {
 		_ = db.Close()
 		return nil, err

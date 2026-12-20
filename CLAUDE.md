@@ -116,6 +116,11 @@ Cada negocio es un fichero SQLite distinto. `cmd/desktop` no sirve una `App`
 directamente sino `appboot.GestorNegocios`, que es el `http.Handler` que enruta a
 la `App` del negocio abierto y la sustituye en caliente. Al tocar esa zona:
 
+- El id de un negocio es el nombre de su carpeta (`negocios/<id>/`), y cambia en
+  el arranque si cambia el nombre (`platform.OrdenarCarpetas`). No guardarlo en
+  ningún sitio permanente: la identidad fija de una BD es
+  `configuracion.negocio_id`. El id `principal` es provisional, para una BD
+  suelta en la raíz (instalación nueva o versión anterior).
 - El cambio espera a que terminen las peticiones en curso (`puerta.go`) y abre la
   BD nueva antes de cerrar la anterior.
 - Toda respuesta de `/api` lleva `X-Negocio-ID`; el frontend lo reenvía y, si ya
