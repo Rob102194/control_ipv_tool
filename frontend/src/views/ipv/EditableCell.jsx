@@ -1,134 +1,121 @@
-import React, { useState, useEffect } from 'react';
-import { MessageSquare, MessageSquareText } from 'lucide-react';
+import React, { useState, useRef } from 'react';
 import { cn } from '@/lib/utils';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import CommentModal from './CommentModal';
+import { useToast } from '../../contexts/ToastContext';
+import { fmtCantidad, leerCantidad, paraEditar } from '../../utils/numero';
+import ComentarioCelda from './ComentarioCelda';
 
-// Evalúa expresiones aritméticas simples (+ - * / y paréntesis) sin usar
-// eval(): evita ejecutar JS arbitrario y el bug de los literales octales
-// legacy de JS (eval("013") da 11, no 13).
-function evaluarExpresion(expr) {
-    let i = 0;
-    const skipSpaces = () => { while (expr[i] === ' ') i++; };
-    const parseNumber = () => {
-        skipSpaces();
-        const start = i;
-        if (expr[i] === '+' || expr[i] === '-') i++;
-        const digitsStart = i;
-        while (i < expr.length && /[0-9.]/.test(expr[i])) i++;
-        if (i === digitsStart) throw new Error('número esperado');
-        return parseFloat(expr.slice(start, i));
-    };
-    const parseFactor = () => {
-        skipSpaces();
-        if (expr[i] === '(') {
-            i++;
-            const value = parseExpr();
-            skipSpaces();
-            if (expr[i] !== ')') throw new Error('paréntesis sin cerrar');
-            i++;
-            return value;
-        }
-        return parseNumber();
-    };
-    const parseTerm = () => {
-        let value = parseFactor();
-        skipSpaces();
-        while (expr[i] === '*' || expr[i] === '/') {
-            const op = expr[i]; i++;
-            const rhs = parseFactor();
-            value = op === '*' ? value * rhs : value / rhs;
-            skipSpaces();
-        }
-        return value;
-    };
-    const parseExpr = () => {
-        let value = parseTerm();
-        skipSpaces();
-        while (expr[i] === '+' || expr[i] === '-') {
-            const op = expr[i]; i++;
-            const rhs = parseTerm();
-            value = op === '+' ? value + rhs : value - rhs;
-            skipSpaces();
-        }
-        return value;
-    };
-    const result = parseExpr();
-    skipSpaces();
-    if (i !== expr.length) throw new Error('expresión inválida');
-    return result;
-}
-
-function EditableCell({ value, onChange, onCommentChange, comment, label }) {
-    const [inputValue, setInputValue] = useState(value);
+// Casilla editable de la hoja. Fuera de edición muestra la cifra con coma y
+// tres decimales (28,000); al entrar se selecciona para escribir encima.
+// Acepta coma o punto y operaciones (12+6). La cifra se confirma al salir de
+// la casilla de cualquier forma (Tab, clic fuera, Enter, flechas); si lo
+// escrito no es una cantidad válida se avisa y se mantiene la cifra anterior.
+//
+// Teclado: Enter o ↓ bajan a la misma columna del renglón siguiente, ↑ (o
+// Mayús+Enter) sube, Esc deshace lo escrito y Alt+C abre el comentario.
+function EditableCell({ value, onChange, onCommentChange, comment, label, campo, renglon }) {
+    const showToast = useToast();
+    const inputRef = useRef(null);
+    // null = no se está editando; mientras se edita, el texto tal cual.
+    const [texto, setTexto] = useState(null);
     const [showCommentModal, setShowCommentModal] = useState(false);
-    const [enfocada, setEnfocada] = useState(false);
+    // Enter/flechas ya confirmaron la cifra: el blur que sigue no repite.
+    const confirmadaRef = useRef(false);
 
-    // Fuera de edición, la cifra se muestra con tres decimales, como las
-    // columnas calculadas; el valor guardado no cambia.
-    const mostrado = enfocada || inputValue === '' || isNaN(Number(inputValue))
-        ? inputValue
-        : Number(inputValue).toFixed(3);
+    const actual = Number(value) || 0;
+    const mostrado = texto ?? fmtCantidad(actual);
 
-    useEffect(() => {
-        setInputValue(value);
-    }, [value]);
+    const confirmar = () => {
+        if (texto === null) return true;
+        const r = leerCantidad(texto);
+        if (r.error) {
+            showToast(
+                `${label}: «${texto.trim()}» ${r.error}. Se mantiene ${fmtCantidad(actual)}.`,
+                'warning'
+            );
+            return false;
+        }
+        if (r.valor !== actual) onChange(r.valor);
+        return true;
+    };
+
+    const moverA = (delta) => {
+        const tabla = inputRef.current?.closest('table');
+        const destino = tabla?.querySelector(
+            `input[data-campo="${campo}"][data-renglon="${renglon + delta}"]`
+        );
+        if (!destino) return false;
+        destino.focus();
+        return true;
+    };
+
+    // Pone el texto de edición y lo selecciona en el mismo instante (no en el
+    // siguiente fotograma): lo que se escriba enseguida reemplaza la cifra.
+    const editar = (el, t) => {
+        el.value = t;
+        el.select();
+        setTexto(t);
+    };
 
     const handleFocus = (e) => {
-        setEnfocada(true);
-        if (parseFloat(e.target.value) === 0) {
-            setInputValue('');
-        }
+        confirmadaRef.current = false;
+        editar(e.target, actual === 0 ? '' : paraEditar(actual));
     };
 
-    const handleBlur = (e) => {
-        setEnfocada(false);
-        if (e.target.value === '') {
-            setInputValue(0);
-            onChange(0);
-        } else {
-            onChange(e.target.value);
-        }
+    const handleBlur = () => {
+        if (!confirmadaRef.current) confirmar();
+        confirmadaRef.current = false;
+        setTexto(null);
     };
 
     const handleKeyDown = (e) => {
-        if (e.key === 'Enter') {
-            try {
-                const result = evaluarExpresion(inputValue);
-                if (!isNaN(result)) {
-                    const fixedResult = parseFloat(result).toFixed(3);
-                    setInputValue(fixedResult);
-                    onChange(fixedResult);
-                }
-            } catch (error) {
-                // Ignore evaluation errors
-            }
+        if (e.altKey && e.code === 'KeyC') {
+            e.preventDefault();
+            setShowCommentModal(true);
+            return;
         }
-    };
+        if (e.key === 'Escape' && texto !== null) {
+            e.preventDefault();
+            editar(e.currentTarget, actual === 0 ? '' : paraEditar(actual));
+            return;
+        }
+        let delta = 0;
+        if (e.key === 'Enter') delta = e.shiftKey ? -1 : 1;
+        else if (e.key === 'ArrowDown') delta = 1;
+        else if (e.key === 'ArrowUp') delta = -1;
+        if (!delta) return;
 
-    const handleChange = (e) => {
-        setInputValue(e.target.value);
-    };
-
-    const handleSaveComment = (text) => {
-        onCommentChange(text);
-    };
-
-    const handleDeleteComment = () => {
-        onCommentChange('');
+        e.preventDefault();
+        if (!confirmar()) {
+            // Cifra no válida: se queda en la casilla para corregirla.
+            e.currentTarget.select();
+            return;
+        }
+        confirmadaRef.current = true;
+        if (!moverA(delta)) {
+            // Último (o primer) renglón: se queda aquí con la cifra confirmada.
+            confirmadaRef.current = false;
+            const r = leerCantidad(texto ?? '');
+            editar(e.currentTarget, r.valor ? paraEditar(r.valor) : '');
+        }
     };
 
     const input = (
         <input
+            ref={inputRef}
             type="text"
             inputMode="decimal"
-            className="celda-input"
+            autoComplete="off"
+            className={cn('celda-input', texto === null && actual === 0 && 'cero')}
             value={mostrado}
             onFocus={handleFocus}
             onBlur={handleBlur}
-            onChange={handleChange}
+            onChange={(e) => setTexto(e.target.value)}
             onKeyDown={handleKeyDown}
             aria-label={label}
+            aria-keyshortcuts="Alt+C"
+            data-campo={campo}
+            data-renglon={renglon}
         />
     );
 
@@ -140,27 +127,14 @@ function EditableCell({ value, onChange, onCommentChange, comment, label }) {
                     <TooltipContent side="top" className="max-w-[280px]">{comment}</TooltipContent>
                 </Tooltip>
             ) : input}
-            <button
-                type="button"
-                className={cn(
-                    'inline-flex size-6 shrink-0 items-center justify-center',
-                    comment
-                        ? 'bg-form text-white hover:bg-form-hover'
-                        : 'text-form-media hover:bg-form-suave hover:text-form'
-                )}
-                onClick={() => setShowCommentModal(true)}
-                aria-label={comment ? `Editar comentario de ${label}` : `Agregar comentario a ${label}`}
-                title={comment ? 'Editar comentario' : 'Agregar comentario'}
-            >
-                {comment ? <MessageSquareText className="size-3.5" /> : <MessageSquare className="size-3.5" />}
-            </button>
-            <CommentModal
-                show={showCommentModal}
-                onHide={() => setShowCommentModal(false)}
-                onSave={handleSaveComment}
-                onDelete={handleDeleteComment}
+            <ComentarioCelda
                 comment={comment}
                 label={label}
+                onChange={onCommentChange}
+                abierto={showCommentModal}
+                onAbrir={() => setShowCommentModal(true)}
+                onCerrar={() => setShowCommentModal(false)}
+                focoAlCerrar={inputRef}
             />
         </div>
     );

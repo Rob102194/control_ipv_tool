@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ChevronRight, History, Layers, Plus } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Aviso, BotonAccion, Campo, Encabezado, Modal, Pagina, Spinner, Subtitulo } from '@/components/app';
+import { Aviso, BotonAccion, Campo, Encabezado, Marca, Modal, Pagina, Spinner, Subtitulo } from '@/components/app';
 import { useIPV } from '../../hooks/useIPV';
 import ModeloIPV from './ModeloIPV';
 import IPVRegistrosList from './IPVRegistrosList';
@@ -12,7 +13,7 @@ import { formatDateAyer, formatDateEs } from '../../utils/date';
 
 function IPVControl() {
     const navigate = useNavigate();
-    const { fecha, setFecha, inventario, loading, error, handleCargarDatos } = useIPV();
+    const { fecha, setFecha, inventario, loading, error, existeRegistro, handleCargarDatos } = useIPV();
 
     const [showModeloModal, setShowModeloModal] = useState(false);
     const [showRegistrosListModal, setShowRegistrosListModal] = useState(false);
@@ -104,27 +105,39 @@ function IPVControl() {
                         <span id="titulo-areas">Áreas{fecha ? ` · ${formatDateEs(fecha)}` : ''}</span>
                     </Subtitulo>
                     <div className="hoja">
-                        <table className="tabla">
+                        <table className="tabla tabla-apilable">
                             <thead>
                                 <tr>
                                     <th scope="col">Área</th>
-                                    <th scope="col" className="num">Productos en el modelo</th>
+                                    <th scope="col" className="num">Productos</th>
+                                    <th scope="col">Hoja del día</th>
+                                    <th scope="col" className="num">Con diferencia</th>
                                     <th scope="col"><span className="sr-only">Abrir</span></th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {areas.length === 0 ? (
                                     <tr>
-                                        <td colSpan="3" className="vacio">
+                                        <td colSpan="5" className="vacio">
                                             {loading ? 'Cargando áreas…' : 'No hay áreas con modelo de IPV. Configúralas en «Modelos de área».'}
                                         </td>
                                     </tr>
                                 ) : areas.map(areaNombre => {
                                     const cantidad = inventario[areaNombre].length;
+                                    const conDiferencia = inventario[areaNombre]
+                                        .filter(i => Math.abs(Number(i.diferencia || 0)) > 0.0005).length;
                                     return (
                                         <tr key={areaNombre}>
                                             <td className="font-semibold">{areaNombre}</td>
-                                            <td className="num">{cantidad}</td>
+                                            <td className="num" data-label="Productos">{cantidad}</td>
+                                            <td data-label="Hoja del día">
+                                                {existeRegistro
+                                                    ? <Marca tipo="exito">Guardada</Marca>
+                                                    : <Marca tipo="aviso">Pendiente</Marca>}
+                                            </td>
+                                            <td data-label="Con diferencia" className={cn('num', existeRegistro && conDiferencia > 0 && 'font-bold text-faltante')}>
+                                                {existeRegistro ? conDiferencia : '—'}
+                                            </td>
                                             <td className="w-[1%] text-right whitespace-nowrap">
                                                 <Button variant="link" onClick={() => irARegistro(fecha, areaNombre)}>
                                                     Abrir hoja de {areaNombre} <ChevronRight />

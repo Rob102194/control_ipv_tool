@@ -135,12 +135,23 @@ export const Selector = React.forwardRef(function Selector({ className, invalid,
   );
 });
 
-// Diálogo con cabecera, cuerpo desplazable y pie de acciones.
-export function Modal({ abierto, onCerrar, titulo, descripcion, ancho = 'md', pie, children }) {
+// Diálogo con cabecera, cuerpo desplazable y pie de acciones. `focoAlCerrar`
+// (ref) es adónde vuelve el foco al cerrarse cuando el diálogo no se abrió con
+// un DialogTrigger: sin él, el foco cae en <body> y quien usa el teclado
+// pierde su sitio.
+export function Modal({ abierto, onCerrar, titulo, descripcion, ancho = 'md', pie, focoAlCerrar, children }) {
   const anchos = { sm: 'sm:max-w-md', md: 'sm:max-w-lg', lg: 'sm:max-w-3xl', xl: 'sm:max-w-5xl' };
   return (
     <Dialog open={abierto} onOpenChange={(v) => { if (!v) onCerrar?.(); }}>
-      <DialogContent className={cn('flex max-h-[calc(100vh-4rem)] flex-col gap-0 p-0', anchos[ancho])}>
+      <DialogContent
+        className={cn('flex max-h-[calc(100vh-4rem)] flex-col gap-0 p-0', anchos[ancho])}
+        onCloseAutoFocus={(e) => {
+          if (focoAlCerrar?.current) {
+            e.preventDefault();
+            focoAlCerrar.current.focus();
+          }
+        }}
+      >
         <DialogHeader className="border-b border-form px-6 py-4 pr-12">
           <DialogTitle className="text-[17px] font-bold">{titulo}</DialogTitle>
           {descripcion ? (

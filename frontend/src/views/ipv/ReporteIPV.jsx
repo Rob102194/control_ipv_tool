@@ -20,7 +20,8 @@ const MARGIN_X = 14;
 // Colorea el texto de una diferencia igual que el ipv-badge en pantalla:
 // verde si sobra, rojo si falta, gris si cierra en cero.
 function colorDiferencia(valorCelda) {
-    const n = parseFloat(valorCelda);
+    // Las cifras llegan con coma decimal ("−1,000", "0,500").
+    const n = parseFloat(String(valorCelda).replace('−', '-').replace(',', '.'));
     if (n < 0) return NEGATIVO;
     if (n > 0) return POSITIVO;
     return NEUTRO;

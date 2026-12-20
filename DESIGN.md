@@ -196,6 +196,8 @@ Paleta de impreso oficial: papel, hoja blanca, una tinta de formulario verde y t
 ### Named Rules
 **The One Size Per Table Rule.** Todas las cifras de una tabla van al mismo tamaño (14px) y tabulares. La jerarquía dentro de la tabla se hace con peso (700 en la diferencia, 600 en el ingrediente) y con fondo, nunca con tamaño.
 
+**The Decimal Comma Rule.** Las cantidades se muestran con coma decimal y tres decimales (28,000; faltante −1,000), en pantalla y en el PDF, con `fmtCantidad` de `utils/numero.js`. Al escribir se acepta coma o punto y operaciones sencillas (12+6); lo que no es una cantidad válida o es negativo se avisa y no se guarda.
+
 **The Printed Label Rule.** Las etiquetas de formulario son estrechas, en mayúsculas y en tinta verde. Se usan para nombrar campos y columnas, no como antetítulo encima de un encabezado.
 
 ## Layout
@@ -209,7 +211,7 @@ Paleta de impreso oficial: papel, hoja blanca, una tinta de formulario verde y t
 - **Puntos de corte:** 640px (apilado), 768px (barra en una fila), 1024px (cajetín al lado).
 
 ### Named Rules
-**The Fixed Column Order Rule.** El orden de columnas de la hoja IPV es el del modelo oficial: Rgl., Ingrediente, (1) Inicio, (2) Entradas, (3) Consumo, (4) Merma, (5) Otras salidas, (6) Final físico, (7) Final consumo, (8) Diferencia. Ningún rediseño lo cambia.
+**The Fixed Column Order Rule.** El orden de columnas de la hoja IPV es el del modelo oficial: Nº (renglón), Ingrediente, (1) Inicio, (2) Entradas, (3) Consumo, (4) Merma, (5) Otras salidas, (6) Final físico, (7) Final teórico, (8) Diferencia. Ningún rediseño lo cambia. La (7) se llama «Final teórico», como en el PDF y en el dominio (antes la pantalla decía «Final consumo»).
 
 ## Elevation & Depth
 
@@ -266,7 +268,8 @@ Impresos y firmes: rectángulos de 36px con borde de 1px, texto semibold de 14px
 ### Hoja IPV (componente firma)
 - **Cabecera de columna:** etiqueta estrecha en verde sobre verde velado, con el número de columna (1)…(8) en verde gris encima y, en las calculadas, la fórmula en negro 600 a anchura 90 % y sin mayúsculas debajo. Cabecera fija al desplazar.
 - **Renglón:** 36px; número de renglón con dos cifras (01, 02…) en verde gris a 12px; ingrediente en 600 con su unidad en minúsculas a 12px, recortado con puntos suspensivos y fijo a la izquierda.
-- **Celda editable:** caja de 92×28px con borde caja, cifra alineada a la derecha, seguida de un botón de comentario de 24px (contorno en verde gris; lleno en verde cuando ya tiene comentario).
+- **Celda editable:** caja de 92×28px con borde caja, cifra alineada a la derecha, seguida de un botón de comentario de 24px (contorno en verde gris; lleno en verde cuando ya tiene comentario). Al entrar se selecciona la cifra; se confirma al salir de cualquier forma y las columnas (7) y (8) se recalculan en el servidor. Enter o ↓ bajan por la columna, ↑ sube, Esc deshace lo escrito y Alt+C abre el comentario (el botón queda fuera del orden de Tab).
+- **Sello de estado:** «Nueva» (el día no tiene hoja guardada), «Sin guardar» (en ámbar, hay cambios) o «Guardada», con «a las hh:mm» debajo tras guardar en la visita.
 - **Celda calculada:** fondo verde velado, cifra en negro; la leyenda "Calculado automáticamente" con su muestra cuadrada explica el código.
 - **Diferencia:** rojo 700 si falta, azul 700 si sobra, verde gris si es cero.
 - **Sello de estado:** recuadro de 2px en currentColor con texto en mayúsculas estrechas: "SIN CAMBIOS" en verde, "SIN GUARDAR" en ámbar.

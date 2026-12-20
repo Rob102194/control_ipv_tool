@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { nombreVisible, useNegocios } from './contexts/NegociosContext';
 import configuracionApi from './api/configuracionApi';
+import { ErrorRuta, NoEncontrada } from './components/PaginaError';
 
 // Carga diferida de componentes de las vistas
 const ProductoList = lazy(() => import('./views/productos/ProductoList'));
@@ -182,7 +183,10 @@ const AppLayout = () => {
 const router = createBrowserRouter([
   {
     element: <AppLayout />,
-    children: [
+    // El error se pinta dentro del marco (con el menú superior), en español.
+    children: [{
+      errorElement: <ErrorRuta />,
+      children: [
       { path: "/", element: <IPVControl /> },
       { path: "/ipv/registro/:fecha", element: <RegistroIPV /> },
       { path: "/productos", element: <ProductoList /> },
@@ -196,7 +200,9 @@ const router = createBrowserRouter([
       { path: "/recetas/editar/:id", element: <RecetaForm /> },
       { path: "/ventas", element: <VentaList /> },
       { path: "/configuracion", element: <ConfiguracionPage /> },
-    ],
+      { path: "*", element: <NoEncontrada /> },
+      ],
+    }],
   },
 ], {
   future: {

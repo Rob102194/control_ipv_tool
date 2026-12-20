@@ -17,7 +17,11 @@
   --tinta-form: #1e5b53;      /* estructura impresa */
   --tinta-form-hover: #174841;
   --tinta-form-suave: #eef3f1; /* celdas calculadas, cabeceras */
-  --tinta-form-media: #5f7a75; /* números de columna, texto secundario */
+  --tinta-form-media: #5f7a75; /* texto secundario sobre blanco */
+  /* Ceros de la hoja y números de columna: más suaves que la tinta de datos
+     pero con 4,5:1 también sobre el fondo de las celdas calculadas. */
+  --cero: #56706b;
+  --col-n: #4d6662;
   --regla: #cfdad7;           /* reglas entre campos */
   --regla-fina: #e2e8e6;      /* reglas entre renglones */
   --caja: #b8c7c3;            /* borde de los campos editables */
@@ -203,6 +207,7 @@
     .tabla-apilable tr { border-bottom: 1px solid var(--regla); padding: 10px 12px; }
     .tabla-apilable tbody td { height: auto; border: 0; padding: 3px 0; width: 100% !important; }
     .tabla-apilable td > .flex { justify-content: flex-start !important; margin-top: 6px; }
+    .tabla-apilable td.num { text-align: left; }
     .tabla-apilable td[data-label]:not([data-label=""])::before {
       content: attr(data-label);
       display: block;
@@ -230,7 +235,7 @@
   /* Número de columna del modelo: (1), (2)… */
   .ipv-tabla .col-n {
     display: block;
-    color: var(--tinta-form-media);
+    color: var(--col-n);
     letter-spacing: 0.02em;
   }
   /* Fórmula de las columnas calculadas */
@@ -309,7 +314,10 @@
   }
   .ipv-tabla td.dif-neg { color: var(--faltante); font-weight: 700; }
   .ipv-tabla td.dif-pos { color: var(--sobrante); font-weight: 700; }
-  .ipv-tabla td.dif-cero { color: var(--tinta-form-media); }
+  .ipv-tabla td.dif-cero { color: var(--cero); }
+  /* Un cero pesa menos que una cifra real: las que importan resaltan. */
+  .ipv-tabla td.calc.cero { color: var(--cero); }
+  .ipv-tabla .celda-input.cero:not(:focus) { color: var(--cero); }
 
   /* Campo editable de una celda: caja con regla de 1px */
   .celda-input {

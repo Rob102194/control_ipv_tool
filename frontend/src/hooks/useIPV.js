@@ -1,13 +1,46 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import ipvApi from '../api/ipvApi';
 import { obtenerProductos } from '../api/productoApi';
 import { formatDateLocal } from '../utils/date';
+import { fmtCantidad } from '../utils/numero';
 import { useToast } from '../contexts/ToastContext';
 
-// Redondea a 3 decimales para el reporte: los valores crudos del inventario
-// (sobre todo el consumo calculado por el backend) pueden traer muchas
+// Cifras del reporte con tres decimales y coma, como en pantalla: los valores
+// crudos (sobre todo el consumo calculado por el backend) pueden traer muchas
 // cifras de coma flotante.
-const fmt3 = (n) => (Number(n) || 0).toFixed(3);
+const fmt3 = fmtCantidad;
+
+// Nombre legible de cada campo, para las notas del reporte.
+const ETIQUETA_CAMPO = {
+    inicio: 'Inicio',
+    entradas: 'Entradas',
+    consumo: 'Consumo',
+    merma: 'Merma',
+    otras_salidas: 'Otras salidas',
+    final_fisico: 'Final físico',
+    diferencia: 'Diferencia',
+};
+
+// Los campos con los que el servidor calcula final_teorico y diferencia.
+const CAMPOS_ENTRADA = ['inicio', 'entradas', 'consumo', 'merma', 'otras_salidas', 'final_fisico'];
+
+const clave = (item) => `${item.area_id}|${item.producto_id}`;
+
+const filaParaApi = (item) => {
+    const it = { ...item };
+    if (it.comentarios) it.comentario = JSON.stringify(it.comentarios);
+    return it;
+};
+
+// "No se pudo guardar la hoja: <motivo>. <qué hacer>". El motivo es el
+// mensaje del servidor (errores de dominio) o la falta de conexión.
+const mensajeError = (err, accion, siguiente) => {
+    const motivo = err?.response?.data?.error
+        || (err?.response ? `el servidor respondió con un error (${err.response.status})` : 'no hay conexión con el servidor');
+    return `No se pudo ${accion}: ${motivo}. ${siguiente}`;
+};
+
+const mismoConsumo = (a, b) => Math.abs(Number(a || 0) - Number(b || 0)) <= 0.0005;
 
 export const useIPV = () => {
     const showToast = useToast();
@@ -15,14 +48,27 @@ export const useIPV = () => {
     const [inventario, setInventario] = useState({});
     const [productos, setProductos] = useState([]);
     const [loading, setLoading] = useState(false);
+    const [guardando, setGuardando] = useState(false);
     const [error, setError] = useState('');
     const [inventarioAnterior, setInventarioAnterior] = useState(null);
+    // ¿Hay una hoja guardada para `fecha`? Distingue "nueva" de "guardada".
+    const [existeRegistro, setExisteRegistro] = useState(false);
     // Si el día anterior NO tiene un registro guardado, /ipv/estado igual
     // responde 200 con una plantilla (inicio arrastrado del último cierre
     // real, pero final_fisico en 0 porque no hay cierre que poner). Sin esta
     // bandera, esa plantilla se confundiría con un cierre real de 0 y
     // generaría una falsa "Diferencia con cierre anterior" en el reporte.
     const [diaAnteriorConRegistro, setDiaAnteriorConRegistro] = useState(false);
+
+    // Copia siempre al día de la hoja. Todo cambio pasa por `actualizar`, que
+    // la pone al momento: así guardar (o recalcular) justo después de escribir
+    // en una casilla lee la última cifra aunque React aún no haya repintado.
+    const inventarioRef = useRef(inventario);
+    const actualizar = useCallback((fn) => {
+        const nuevo = typeof fn === 'function' ? fn(inventarioRef.current) : fn;
+        inventarioRef.current = nuevo;
+        setInventario(nuevo);
+    }, []);
 
     useEffect(() => {
         const fetchProductos = async () => {
@@ -31,15 +77,66 @@ export const useIPV = () => {
                 setProductos(response.data);
             } catch (error) {
                 console.error("Error al cargar productos", error);
-                setError("No se pudieron cargar los productos, la UM no aparecerá en el reporte.");
+                setError("No se pudieron cargar los productos: la unidad de medida no aparecerá en la hoja ni en el reporte. Recarga la página para intentarlo de nuevo.");
             }
         };
         fetchProductos();
     }, []);
 
+    // Pone en la hoja final_teorico y diferencia calculados por el servidor.
+    // Solo en los renglones cuyas cifras siguen siendo las que se enviaron: si
+    // se volvió a editar mientras tanto, ese renglón ya tiene otro cálculo en
+    // camino. Con `conId`, además el id asignado al guardar.
+    const aplicarCalculados = useCallback((filas, conId = false) => {
+        const porClave = new Map(filas.map(d => [clave(d), d]));
+        actualizar(prev => {
+            const nuevo = {};
+            for (const areaNombre in prev) {
+                nuevo[areaNombre] = prev[areaNombre].map(item => {
+                    const d = porClave.get(clave(item));
+                    if (!d) return item;
+                    const conId_ = conId && d.id ? { id: d.id } : {};
+                    const vigente = CAMPOS_ENTRADA.every(c => Number(item[c] || 0) === Number(d[c] || 0));
+                    if (!vigente) return { ...item, ...conId_ };
+                    return { ...item, ...conId_, final_teorico: d.final_teorico, diferencia: d.diferencia };
+                });
+            }
+            return nuevo;
+        });
+    }, [actualizar]);
+
+    // Recálculo de las columnas (7) y (8) en el servidor, que es la única
+    // fuente de la fórmula. Se agrupan los cambios de un instante en una sola
+    // petición con solo los renglones tocados.
+    const pendientesRef = useRef(new Set());
+    const temporizadorRef = useRef(null);
+
+    const recalcularPendientes = useCallback(async () => {
+        temporizadorRef.current = null;
+        const claves = pendientesRef.current;
+        pendientesRef.current = new Set();
+        const filas = Object.values(inventarioRef.current).flat().filter(it => claves.has(clave(it)));
+        if (filas.length === 0) return;
+        try {
+            const { data } = await ipvApi.calcular(filas.map(filaParaApi));
+            aplicarCalculados(data);
+        } catch (err) {
+            console.error(err);
+            setError(mensajeError(err, 'recalcular las diferencias', 'Vuelve a escribir la última cifra o recarga la hoja.'));
+        }
+    }, [aplicarCalculados]);
+
+    const programarRecalculo = useCallback((claves) => {
+        claves.forEach(c => pendientesRef.current.add(c));
+        clearTimeout(temporizadorRef.current);
+        temporizadorRef.current = setTimeout(recalcularPendientes, 150);
+    }, [recalcularPendientes]);
+
+    useEffect(() => () => clearTimeout(temporizadorRef.current), []);
+
     const handleCargarDatos = useCallback(async (fechaACargar) => {
         if (!fechaACargar) {
-            setError('Por favor, seleccione una fecha.');
+            setError('Elige una fecha para abrir su hoja.');
             return null;
         }
         setLoading(true);
@@ -56,9 +153,10 @@ export const useIPV = () => {
                 ipvApi.getEstado(fechaAnteriorString).catch(e => { console.error(e); return null; }),
                 ipvApi.getRegistros().catch(e => { console.error(e); return null; }),
             ]);
-            setDiaAnteriorConRegistro(
-                !!responseRegistros?.data?.some(r => r.fecha === fechaAnteriorString)
-            );
+            const registros = responseRegistros?.data || [];
+            setDiaAnteriorConRegistro(registros.some(r => r.fecha === fechaAnteriorString));
+            const existe = registros.some(r => r.fecha === fechaACargar);
+            setExisteRegistro(existe);
 
             const inventarioConComentariosParseados = response.data;
             for (const areaNombre in inventarioConComentariosParseados) {
@@ -71,92 +169,98 @@ export const useIPV = () => {
                     }
                 });
             }
-            setInventario(inventarioConComentariosParseados);
+            actualizar(inventarioConComentariosParseados);
 
             if (responseAnterior) {
                 setInventarioAnterior(responseAnterior.data);
             } else {
                 setInventarioAnterior(null);
             }
-            return inventarioConComentariosParseados;
+            return { datos: inventarioConComentariosParseados, existe };
         } catch (err) {
-            setError('Error al cargar los datos del inventario.');
             console.error(err);
+            setError(mensajeError(err, 'abrir la hoja', 'Recarga la página para intentarlo de nuevo.'));
             return null;
         } finally {
             setLoading(false);
         }
     }, []);
 
+    // Pone el consumo calculado (clave "producto|área") en la hoja y
+    // recalcula los renglones que cambiaron.
+    const aplicarConsumo = useCallback((consumos) => {
+        const cambiados = [];
+        actualizar(prev => {
+            const nuevo = {};
+            for (const areaNombre in prev) {
+                nuevo[areaNombre] = prev[areaNombre].map(item => {
+                    const k = `${item.producto_id}|${item.area_id}`;
+                    if (!(k in consumos) || mismoConsumo(item.consumo, consumos[k])) return item;
+                    cambiados.push(clave(item));
+                    return { ...item, consumo: consumos[k] };
+                });
+            }
+            return nuevo;
+        });
+        if (cambiados.length) programarRecalculo(cambiados);
+    }, [actualizar, programarRecalculo]);
+
+    const consumoDistinto = (inv, consumos) => Object.entries(consumos).some(([k, v]) => {
+        const [productoId, areaId] = k.split('|');
+        return Object.values(inv).some(area => area.some(item =>
+            item.producto_id === productoId && item.area_id === areaId && !mismoConsumo(item.consumo, v)
+        ));
+    });
+
+    // Al abrir la hoja: si el día no tiene hoja guardada, el consumo sale de
+    // las ventas sin que nadie tenga que pedirlo. Si ya está guardada y las
+    // ventas cambiaron después, no se toca: se avisa para que se decida.
+    // Devuelve 'aplicado' | 'cambiado' | 'igual' | 'sin-ventas' | null.
+    const abrirHoja = useCallback(async (fechaACargar) => {
+        const cargado = await handleCargarDatos(fechaACargar);
+        if (!cargado) return null;
+        let consumos;
+        try {
+            ({ data: consumos } = await ipvApi.calcularConsumo(fechaACargar));
+        } catch (err) {
+            console.error(err);
+            setError(mensajeError(err, 'calcular el consumo de las ventas', 'Usa «Más acciones › Recalcular consumo» para intentarlo de nuevo.'));
+            return null;
+        }
+        if (!consumos || Object.keys(consumos).length === 0) return 'sin-ventas';
+        if (!consumoDistinto(cargado.datos, consumos)) return 'igual';
+        if (cargado.existe) return 'cambiado';
+        aplicarConsumo(consumos);
+        return 'aplicado';
+    }, [handleCargarDatos, aplicarConsumo]);
+
     const handleCalcularConsumo = useCallback(async () => {
         if (!fecha) {
-            setError('Por favor, seleccione una fecha antes de calcular el consumo.');
+            setError('Elige una fecha antes de calcular el consumo.');
             return false;
         }
         setLoading(true);
+        setError('');
         try {
-            const response = await ipvApi.calcularConsumo(fecha);
-            const consumos = response.data;
-
+            const { data: consumos } = await ipvApi.calcularConsumo(fecha);
             if (Object.keys(consumos).length === 0) {
-                showToast('No se encontraron ventas para la fecha seleccionada. El consumo se mantendrá en cero.', 'warning');
+                showToast('Este día no tiene ventas importadas: el consumo se queda en cero.', 'warning');
+                return false;
             }
-            
-            setInventario(prevInventario => {
-                const nuevoInventario = { ...prevInventario };
-                Object.keys(consumos).forEach(key => {
-                    const [productoId, areaId] = key.split('|');
-                    for (const areaNombre in nuevoInventario) {
-                        const area = nuevoInventario[areaNombre];
-                        const itemIndex = area.findIndex(item => item.producto_id === productoId && item.area_id === areaId);
-                        if (itemIndex > -1) {
-                            area[itemIndex].consumo = consumos[key];
-                        }
-                    }
-                });
-                return nuevoInventario;
-            });
-            return Object.keys(consumos).length > 0;
+            aplicarConsumo(consumos);
+            showToast('Consumo recalculado con las ventas del día.');
+            return true;
         } catch (err) {
-            setError('Error al calcular el consumo.');
+            console.error(err);
+            setError(mensajeError(err, 'calcular el consumo', 'Vuelve a intentarlo desde «Más acciones».'));
             return false;
         } finally {
             setLoading(false);
         }
-    }, [fecha, showToast]);
-
-    // El cálculo de final_teorico y diferencia lo hace el backend (única fuente
-    // de verdad). Antes se recalculaba aquí, duplicando la regla del servidor.
-    const handleCalcularDiferencias = useCallback(async () => {
-        const filas = Object.values(inventario).flat().map(item => {
-            const it = { ...item };
-            if (it.comentarios) it.comentario = JSON.stringify(it.comentarios);
-            return it;
-        });
-        try {
-            const { data } = await ipvApi.calcular(filas);
-            const porClave = new Map(
-                data.map(d => [`${d.area_id}|${d.producto_id}`, d])
-            );
-            setInventario(prevInventario => {
-                const nuevoInventario = {};
-                for (const areaNombre in prevInventario) {
-                    nuevoInventario[areaNombre] = prevInventario[areaNombre].map(item => {
-                        const d = porClave.get(`${item.area_id}|${item.producto_id}`);
-                        if (!d) return item;
-                        return { ...item, final_teorico: d.final_teorico, diferencia: d.diferencia };
-                    });
-                }
-                return nuevoInventario;
-            });
-        } catch (err) {
-            setError('Error al calcular las diferencias.');
-            console.error(err);
-        }
-    }, [inventario]);
+    }, [fecha, showToast, aplicarConsumo]);
 
     const handleLimpiarDatos = useCallback(() => {
-        setInventario(prevInventario => {
+        actualizar(prevInventario => {
             const inventarioLimpio = { ...prevInventario };
             for (const areaNombre in inventarioLimpio) {
                 inventarioLimpio[areaNombre] = inventarioLimpio[areaNombre].map(item => ({
@@ -176,42 +280,53 @@ export const useIPV = () => {
         });
     }, []);
 
-    const handleGuardar = useCallback(async () => {
-        setLoading(true);
-        try {
-            const dataToSave = Object.values(inventario).flat().map(item => {
-                const newItem = { ...item };
-                if (newItem.comentarios) {
-                    newItem.comentario = JSON.stringify(newItem.comentarios);
-                }
-                return newItem;
-            });
+    // Vuelve a poner una copia anterior de la hoja (deshacer "Limpiar datos").
+    const restaurarInventario = useCallback((copia) => {
+        actualizar(copia);
+    }, []);
 
-            await ipvApi.guardar(dataToSave);
-            showToast('Hoja guardada.');
-            return true;
+    // Guarda la hoja y pone en pantalla lo que guardó el servidor (que
+    // recalcula final_teorico y diferencia): lo que se ve es lo que quedó.
+    const handleGuardar = useCallback(async () => {
+        clearTimeout(temporizadorRef.current);
+        pendientesRef.current = new Set();
+        setGuardando(true);
+        setError('');
+        try {
+            const dataToSave = Object.values(inventarioRef.current).flat().map(filaParaApi);
+            const { data } = await ipvApi.guardar(dataToSave);
+            if (Array.isArray(data)) aplicarCalculados(data, true);
+            setExisteRegistro(true);
+            return new Date();
         } catch (err) {
-            setError('Error al guardar el registro.');
-            return false;
+            console.error(err);
+            const msg = mensajeError(err, 'guardar la hoja', 'Tus cifras siguen en pantalla: vuelve a pulsar «Guardar hoja».');
+            setError(msg);
+            showToast('No se pudo guardar la hoja.', 'danger');
+            return null;
         } finally {
-            setLoading(false);
+            setGuardando(false);
         }
-    }, [inventario, showToast]);
+    }, [showToast, aplicarCalculados]);
 
     const handleItemChange = useCallback((areaNombre, productoId, field, value) => {
-        setInventario(prevInventario => {
-            const area = prevInventario[areaNombre];
-            const itemIndex = area ? area.findIndex(item => item.producto_id === productoId) : -1;
+        const area = inventarioRef.current[areaNombre];
+        const original = area ? area.find(item => item.producto_id === productoId) : null;
+        if (!original) return;
+        const numericValue = Math.max(0, Number(value) || 0);
+        actualizar(prevInventario => {
+            const prevArea = prevInventario[areaNombre];
+            const itemIndex = prevArea ? prevArea.findIndex(item => item.producto_id === productoId) : -1;
             if (itemIndex === -1) return prevInventario;
-            const numericValue = Math.max(0, parseFloat(value) || 0);
-            const nuevaArea = [...area];
+            const nuevaArea = [...prevArea];
             nuevaArea[itemIndex] = { ...nuevaArea[itemIndex], [field]: numericValue };
             return { ...prevInventario, [areaNombre]: nuevaArea };
         });
-    }, []);
+        programarRecalculo([clave(original)]);
+    }, [programarRecalculo]);
 
     const handleCommentChange = useCallback((areaNombre, productoId, field, comment) => {
-        setInventario(prevInventario => {
+        actualizar(prevInventario => {
             const area = prevInventario[areaNombre];
             const itemIndex = area ? area.findIndex(item => item.producto_id === productoId) : -1;
             if (itemIndex === -1) return prevInventario;
@@ -234,14 +349,15 @@ export const useIPV = () => {
 
             inventario[areaNombre].forEach(item => {
                 const producto = productosMap.get(item.producto_id);
-                const um = producto ? producto.unidad_medida : 'N/A';
+                const um = producto?.unidad_medida || '—';
 
                 if (item.comentarios) {
                     if (!reporte.notas[areaNombre]) reporte.notas[areaNombre] = [];
                     for (const [campo, texto] of Object.entries(item.comentarios)) {
                         if (texto && texto.trim()) {
                             const cantidad = fmt3(item[campo]);
-                            const nota = `${item.producto_nombre} ${cantidad} ${um} ${campo}: ${texto}`;
+                            const etiqueta = ETIQUETA_CAMPO[campo] || campo;
+                            const nota = `${item.producto_nombre}, ${etiqueta} ${cantidad} ${um}: ${texto}`;
                             reporte.notas[areaNombre].push(nota);
                         }
                     }
@@ -280,11 +396,15 @@ export const useIPV = () => {
         setFecha,
         inventario,
         loading,
+        guardando,
         error,
+        setError,
+        existeRegistro,
         handleCargarDatos,
+        abrirHoja,
         handleCalcularConsumo,
-        handleCalcularDiferencias,
         handleLimpiarDatos,
+        restaurarInventario,
         handleGuardar,
         handleItemChange,
         handleCommentChange,

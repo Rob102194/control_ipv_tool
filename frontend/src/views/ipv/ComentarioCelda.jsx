@@ -1,0 +1,45 @@
+import React, { useRef } from 'react';
+import { MessageSquare, MessageSquareText } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import CommentModal from './CommentModal';
+
+// Botón de comentario de una cifra de la hoja y su diálogo. Lleno en verde
+// cuando ya hay comentario. `enTab` lo deja en el orden de Tab: en las
+// casillas editables va fuera (se abre con Alt+C desde la casilla); en la
+// diferencia, que no tiene casilla, es el único modo de llegar con teclado.
+function ComentarioCelda({ comment, label, onChange, abierto, onAbrir, onCerrar, focoAlCerrar, enTab = false, titulo }) {
+    const atajo = enTab ? '' : ' (Alt+C)';
+    // Sin casilla a la que volver, el foco vuelve al propio botón.
+    const botonRef = useRef(null);
+    return (
+        <>
+            <button
+                ref={botonRef}
+                type="button"
+                tabIndex={enTab ? 0 : -1}
+                className={cn(
+                    'inline-flex size-6 shrink-0 items-center justify-center',
+                    comment
+                        ? 'bg-form text-white hover:bg-form-hover'
+                        : 'text-form-media hover:bg-form-suave hover:text-form'
+                )}
+                onClick={onAbrir}
+                aria-label={comment ? `Editar comentario de ${label}` : `Agregar comentario a ${label}`}
+                title={titulo || (comment ? `Editar comentario${atajo}` : `Agregar comentario${atajo}`)}
+            >
+                {comment ? <MessageSquareText className="size-3.5" /> : <MessageSquare className="size-3.5" />}
+            </button>
+            <CommentModal
+                show={abierto}
+                onHide={onCerrar}
+                onSave={(text) => onChange(text)}
+                onDelete={() => onChange('')}
+                comment={comment}
+                label={label}
+                focoAlCerrar={focoAlCerrar || botonRef}
+            />
+        </>
+    );
+}
+
+export default ComentarioCelda;

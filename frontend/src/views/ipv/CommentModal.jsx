@@ -5,7 +5,7 @@ import { Modal } from '@/components/app';
 
 // Comentario de una celda de la hoja: explica una cifra (p. ej. por qué hay
 // una diferencia) y aparece en las notas del informe.
-function CommentModal({ show, onHide, onSave, onDelete, comment, label }) {
+function CommentModal({ show, onHide, onSave, onDelete, comment, label, focoAlCerrar }) {
     const [text, setText] = useState(comment || '');
 
     useEffect(() => {
@@ -28,6 +28,7 @@ function CommentModal({ show, onHide, onSave, onDelete, comment, label }) {
             onCerrar={onHide}
             titulo="Comentario"
             descripcion={label}
+            focoAlCerrar={focoAlCerrar}
             pie={(
                 <>
                     {comment && (
@@ -36,7 +37,7 @@ function CommentModal({ show, onHide, onSave, onDelete, comment, label }) {
                         </Button>
                     )}
                     <Button variant="secondary" onClick={onHide}>Cancelar</Button>
-                    <Button onClick={handleSave}>Guardar comentario</Button>
+                    <Button onClick={handleSave}>Aplicar comentario</Button>
                 </>
             )}
         >
@@ -48,6 +49,9 @@ function CommentModal({ show, onHide, onSave, onDelete, comment, label }) {
                 placeholder="Por ejemplo: se rompió una botella al descargar."
                 autoFocus
             />
+            <p className="mt-2 text-[13px] text-tinta-2">
+                Aparece en las notas del reporte. Se guarda con la hoja, al pulsar «Guardar hoja».
+            </p>
         </Modal>
     );
 }
