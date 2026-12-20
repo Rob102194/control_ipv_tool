@@ -371,7 +371,9 @@ const cabeceraNegocio = "X-Negocio-ID"
 func (g *GestorNegocios) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if usaBD(r.URL.Path) {
 		if !g.puerta.entrar() {
-			responderError(w, http.StatusServiceUnavailable, "Se está cambiando de negocio. Vuelve a intentarlo.")
+			responder(w, http.StatusServiceUnavailable, map[string]any{
+				"error": "Se está cambiando de negocio. Vuelve a intentarlo.",
+			})
 			return
 		}
 		defer g.puerta.salir()
@@ -383,17 +385,21 @@ func (g *GestorNegocios) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if id := r.Header.Get(cabeceraNegocio); id != "" && id != abierto.id {
 			g.logger.Warn("petición de una pantalla de otro negocio, rechazada",
 				"method", r.Method, "path", r.URL.Path, "negocio", id, "activo", abierto.id)
-			responderError(w, http.StatusConflict, "Se abrió otro negocio desde otra ventana. Recarga la página para continuar.")
+			// negocio_cambiado permite al frontend distinguirlo de otros 409.
+			responder(w, http.StatusConflict, map[string]any{
+				"error":            "Se abrió otro negocio desde otra ventana. Recarga la página para continuar.",
+				"negocio_cambiado": true,
+			})
 			return
 		}
 	}
 	abierto.app.Handler.ServeHTTP(w, r)
 }
 
-func responderError(w http.ResponseWriter, codigo int, msg string) {
+func responder(w http.ResponseWriter, codigo int, cuerpo map[string]any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(codigo)
-	_ = json.NewEncoder(w).Encode(map[string]string{"error": msg})
+	_ = json.NewEncoder(w).Encode(cuerpo)
 }
 
 func usaBD(ruta string) bool {

@@ -1,9 +1,10 @@
-import React, { Suspense, lazy, useContext, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useContext, useEffect, useRef, useState } from 'react';
 import { createBrowserRouter, RouterProvider, Link, Outlet, useLocation } from 'react-router-dom';
-import { Navbar, Nav, Container, Spinner } from 'react-bootstrap';
+import { Alert, Navbar, Nav, Container, Spinner } from 'react-bootstrap';
 import { ThemeContext } from './contexts/ThemeContext';
+import { nombreVisible, useNegocios } from './contexts/NegociosContext';
 import configuracionApi from './api/configuracionApi';
-import { SunIcon, MoonIcon, PlusIcon, SettingsIcon } from './components/icons';
+import { SunIcon, MoonIcon, PlusIcon, SettingsIcon, CheckIcon, ChevronDownIcon } from './components/icons';
 
 // Carga diferida de componentes de las vistas
 const ProductoList = lazy(() => import('./views/productos/ProductoList'));
@@ -26,16 +27,16 @@ const Loading = () => (
   </div>
 );
 
-// Nombre del negocio, de solo lectura aquí: distingue de un vistazo qué
-// negocio estás operando cuando hay varias instancias abiertas a la vez (una
-// por negocio, cada una con su propia base de datos — ver
-// cmd/desktop/main.go). También actualiza el título de la pestaña en el
-// despliegue web, donde no hay ventana nativa que lo muestre. Para EDITAR el
-// nombre hay que ir a /configuracion — todos los ajustes de la app viven en
-// un único lugar, en vez de repartir ediciones sueltas por la barra de
-// navegación.
+// Nombre del negocio abierto y, en escritorio, selector para cambiar a otro
+// (cada uno con su propia base de datos). También actualiza el título de la
+// pestaña en el despliegue web, donde no hay ventana nativa que lo muestre.
+// Crear, renombrar y quitar negocios se hace en /configuracion: todos los
+// ajustes de la app viven en un único lugar.
 const NegocioBadge = () => {
+  const { disponible, activo, negocios, cambiar } = useNegocios();
   const [nombre, setNombre] = useState(null); // null = aún no cargó
+  const [abierto, setAbierto] = useState(false);
+  const ref = useRef(null);
 
   useEffect(() => {
     configuracionApi.obtener()
@@ -57,26 +58,76 @@ const NegocioBadge = () => {
     document.title = nombre ? `${nombre} · Control IPV` : 'Control IPV';
   }, [nombre]);
 
+  // Menú propio, sin Dropdown de react-bootstrap: choca con bootstrap.bundle
+  // (ver RegistroIPV.jsx).
+  useEffect(() => {
+    if (!abierto) return;
+    const onClick = (e) => { if (!ref.current?.contains(e.target)) setAbierto(false); };
+    const onKey = (e) => { if (e.key === 'Escape') setAbierto(false); };
+    document.addEventListener('mousedown', onClick);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onClick);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [abierto]);
+
   if (nombre === null) return null; // evita un parpadeo mientras carga
 
+  const clase = `negocio-badge${nombre ? '' : ' sin-nombre'}`;
+  if (!disponible) {
+    return (
+      <Link to="/configuracion" className={clase}>
+        {nombre || <><PlusIcon size={12} /> Nombre del negocio</>}
+      </Link>
+    );
+  }
+
   return (
-    <Link
-      to="/configuracion"
-      className="d-inline-flex align-items-center gap-2"
-      style={{
-        background: nombre ? 'var(--color-primary-soft)' : 'transparent',
-        color: nombre ? 'var(--color-primary)' : 'var(--text-secondary)',
-        border: nombre ? '1px solid transparent' : '1px dashed var(--border-color)',
-        borderRadius: '999px',
-        padding: '4px 12px',
-        fontSize: '0.8125rem',
-        fontWeight: 600,
-        marginLeft: '12px',
-        textDecoration: 'none',
-      }}
-    >
-      {nombre || <><PlusIcon size={12} /> Nombre del negocio</>}
-    </Link>
+    <div className="position-relative" ref={ref}>
+      <button
+        type="button"
+        className={clase}
+        onClick={() => setAbierto((v) => !v)}
+        aria-haspopup="true"
+        aria-expanded={abierto}
+        title="Cambiar de negocio"
+      >
+        <span className="negocio-nombre">{nombreVisible({ nombre })}</span> <ChevronDownIcon size={13} />
+      </button>
+      {abierto && (
+        <div className="negocio-menu">
+          {negocios.map((n) => (
+            <button
+              key={n.id}
+              type="button"
+              aria-current={n.id === activo || undefined}
+              onClick={() => {
+                setAbierto(false);
+                if (n.id !== activo) cambiar(n);
+              }}
+            >
+              <span className="negocio-nombre">{nombreVisible(n)}</span>
+              {n.id === activo && <CheckIcon size={14} />}
+            </button>
+          ))}
+          <Link to="/configuracion" onClick={() => setAbierto(false)}>
+            <PlusIcon size={13} /> Añadir o gestionar negocios
+          </Link>
+        </div>
+      )}
+    </div>
+  );
+};
+
+// Problema al arrancar (p. ej. no se pudo abrir el último negocio usado).
+const AvisoNegocios = () => {
+  const { aviso, cerrarAviso } = useNegocios();
+  if (!aviso) return null;
+  return (
+    <Container className="mt-3">
+      <Alert variant="warning" onClose={cerrarAviso} dismissible className="mb-0">{aviso}</Alert>
+    </Container>
   );
 };
 
@@ -123,6 +174,7 @@ const AppLayout = () => {
           </Navbar.Collapse>
         </Container>
       </Navbar>
+      <AvisoNegocios />
       <Container fluid className="mt-4 px-0">
         <Suspense fallback={<Loading />}>
           <Outlet />

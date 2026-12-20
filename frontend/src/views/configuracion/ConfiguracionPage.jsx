@@ -4,7 +4,9 @@ import configuracionApi from '../../api/configuracionApi';
 import backupApi from '../../api/backupApi';
 import { useToast } from '../../contexts/ToastContext';
 import { useConfirm } from '../../contexts/ConfirmContext';
+import { useNegocios } from '../../contexts/NegociosContext';
 import { useRestoreLock } from '../../contexts/RestoreLockContext';
+import NegociosCard from './NegociosCard';
 import { formatDateTimeEs } from '../../utils/date';
 import { CheckIcon, ArchiveIcon, DownloadIcon, RefreshIcon, PlusIcon, FolderIcon, ChevronDownIcon } from '../../components/icons';
 
@@ -20,6 +22,7 @@ function formatearTamano(bytes) {
 const ConfiguracionPage = () => {
   const showToast = useToast();
   const confirmar = useConfirm();
+  const { disponible: conNegocios } = useNegocios();
   const bloquearPorRestauracion = useRestoreLock();
 
   const [loading, setLoading] = useState(true);
@@ -211,7 +214,7 @@ const ConfiguracionPage = () => {
       {error && <Alert variant="danger" onClose={() => setError('')} dismissible>{error}</Alert>}
 
       <div className="card mb-4" style={{ maxWidth: '560px' }}>
-        <h2 style={{ fontSize: '0.9375rem', fontWeight: 700, marginBottom: '14px' }}>Negocio</h2>
+        <h2 style={{ fontSize: '0.9375rem', fontWeight: 700, marginBottom: '14px' }}>{conNegocios ? 'Negocio abierto' : 'Negocio'}</h2>
         <Form.Group className="mb-3">
           <Form.Label className="fw-semibold">Nombre</Form.Label>
           <Form.Control
@@ -222,8 +225,9 @@ const ConfiguracionPage = () => {
             maxLength={80}
           />
           <Form.Text style={{ color: 'var(--text-secondary)' }}>
-            Útil si operas más de un negocio con instalaciones separadas de la app: ayuda a distinguir cada
-            ventana de un vistazo.
+            {conNegocios
+              ? 'Se muestra en la barra superior y en el título de la ventana.'
+              : 'Útil si operas más de un negocio con instalaciones separadas de la app: ayuda a distinguir cada ventana de un vistazo.'}
           </Form.Text>
         </Form.Group>
         <Button
@@ -236,6 +240,8 @@ const ConfiguracionPage = () => {
           Guardar
         </Button>
       </div>
+
+      {conNegocios && <NegociosCard />}
 
       <div className="card mb-4" style={{ maxWidth: '560px' }}>
         <h2 style={{ fontSize: '0.9375rem', fontWeight: 700, marginBottom: '14px' }} className="d-flex align-items-center gap-2">

@@ -32,6 +32,12 @@ apiClient.interceptors.response.use(
     return response;
   },
   error => {
+    // Esta pantalla es de un negocio que ya no es el abierto: lo muestra
+    // NegociosContext para toda la app, en vez del error genérico de cada vista.
+    if (error.response?.data?.negocio_cambiado) {
+      window.dispatchEvent(new Event('negocio-distinto'));
+    }
+
     // Aquí se podrían manejar errores específicos, como 401, 403, 500, etc.
     // Por ejemplo, redirigir al login si se recibe un 401 Unauthorized.
     console.error('Error en la llamada a la API:', error.response?.data || error.message);

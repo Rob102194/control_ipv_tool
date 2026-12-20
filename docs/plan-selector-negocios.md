@@ -1,7 +1,7 @@
 # Ficha de ejecución: correcciones previas y selector de negocios
 
 - **Fecha:** 2026-12-20
-- **Estado:** fases 1 a 4 implementadas en la rama `backups-seguros`
+- **Estado:** fases 1 a 5 implementadas en la rama `backups-seguros`
 - **Versión de partida:** 0.2.9
 
 ## Objetivo
@@ -29,7 +29,7 @@ importación de ventas, porque el selector haría más probables los de backups.
 | 2 | Importación de ventas | — | ☑ |
 | 3 | Registro de negocios y cambio en caliente (backend) | 1 | ☑ |
 | 4 | API y escritorio | 3 | ☑ (falta probar en Windows) |
-| 5 | Interfaz | 4 | ☐ |
+| 5 | Interfaz | 4 | ☑ |
 | 6 | Documentación, prueba manual y release | 1–5 | ☐ |
 
 Las fases 1 y 2 pueden publicarse solas, sin esperar al selector.
@@ -168,17 +168,17 @@ la cabecera que no coincide, y `make desktop-compile` funciona.
 
 ## Fase 5. Interfaz
 
-- [ ] Selector en la barra de navegación, con el negocio activo siempre visible.
-- [ ] Con un solo negocio, mostrar el nombre como hoy y la opción de añadir.
-- [ ] Sección «Negocios» en `/configuracion`: crear, renombrar, abrir y quitar
+- [x] Selector en la barra de navegación, con el negocio activo siempre visible.
+- [x] Con un solo negocio, mostrar el nombre como hoy y la opción de añadir.
+- [x] Sección «Negocios» en `/configuracion`: crear, renombrar, abrir y quitar
       de la lista, aclarando que los datos no se borran.
-- [ ] Si hay cambios sin guardar en la hoja de IPV, pedir confirmación.
-- [ ] Al cambiar, ir al inicio con una recarga completa y limpiar las
+- [x] Si hay cambios sin guardar en la hoja de IPV, pedir confirmación.
+- [x] Al cambiar, ir al inicio con una recarga completa y limpiar las
       posiciones de scroll de `sessionStorage`. El tema claro/oscuro se conserva.
-- [ ] Mostrar el aviso del arranque (`aviso` en `GET /api/negocios`).
-- [ ] Mensaje claro, para toda la app, cuando una petición se rechaza por ser de
+- [x] Mostrar el aviso del arranque (`aviso` en `GET /api/negocios`).
+- [x] Mensaje claro, para toda la app, cuando una petición se rechaza por ser de
       una pantalla de otro negocio (hoy cada vista muestra su error genérico).
-- [ ] Ocultar el selector cuando la capacidad no esté disponible.
+- [x] Ocultar el selector cuando la capacidad no esté disponible.
 
 **Archivos:** `frontend/src/App.jsx`, `frontend/src/api/client.js`, un nuevo
 `negocioApi.js`, `views/configuracion/ConfiguracionPage.jsx` y `views/ipv/`.
@@ -196,7 +196,8 @@ la cabecera que no coincide, y `make desktop-compile` funciona.
   3. importar ventas en uno y comprobar que el otro no cambia;
   4. usar la misma carpeta de backups en ambos y restaurar uno;
   5. cerrar y abrir: debe volver al último negocio;
-  6. lanzar la app dos veces: debe traer al frente la ventana abierta.
+  6. lanzar la app dos veces: debe traer al frente la ventana abierta;
+  7. cambiar de negocio y renombrarlo: el título de la ventana debe seguirlo.
 - [ ] Subir la versión y publicar (requiere tu confirmación).
 
 ---

@@ -91,7 +91,7 @@ export const useIPV = () => {
     const handleCalcularConsumo = useCallback(async () => {
         if (!fecha) {
             setError('Por favor, seleccione una fecha antes de calcular el consumo.');
-            return;
+            return false;
         }
         setLoading(true);
         try {
@@ -116,8 +116,10 @@ export const useIPV = () => {
                 });
                 return nuevoInventario;
             });
+            return Object.keys(consumos).length > 0;
         } catch (err) {
             setError('Error al calcular el consumo.');
+            return false;
         } finally {
             setLoading(false);
         }
@@ -187,8 +189,10 @@ export const useIPV = () => {
 
             await ipvApi.guardar(dataToSave);
             showToast('¡Registro de inventario guardado con éxito!');
+            return true;
         } catch (err) {
             setError('Error al guardar el registro.');
+            return false;
         } finally {
             setLoading(false);
         }

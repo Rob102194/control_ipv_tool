@@ -110,8 +110,8 @@ func TestNegociosHTTP_RechazaPantallaDeOtroNegocio(t *testing.T) {
 		t.Fatalf("mismo negocio -> %d %s", rec.Code, rec.Body)
 	}
 	activar(t, g, b)
-	if rec := conCabecera(id, "POST", "/api/areas/", `{"nombre":"INTRUSA"}`); rec.Code != 409 {
-		t.Errorf("otro negocio -> %d", rec.Code)
+	if rec := conCabecera(id, "POST", "/api/areas/", `{"nombre":"INTRUSA"}`); rec.Code != 409 || !strings.Contains(rec.Body.String(), `"negocio_cambiado":true`) {
+		t.Errorf("otro negocio -> %d %s", rec.Code, rec.Body)
 	}
 	if got := areas(t, g); got != "" {
 		t.Errorf("se escribió en el negocio equivocado: %q", got)

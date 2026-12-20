@@ -6,6 +6,7 @@ import AreaIPVTab from './AreaIPVTab';
 import ReporteIPV from './ReporteIPV';
 import ReportePreviewModal from './ReportePreviewModal';
 import { formatDateEs } from '../../utils/date';
+import { useCambiosSinGuardar } from '../../utils/cambiosSinGuardar';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import {
     ArrowLeftIcon,
@@ -49,6 +50,7 @@ function RegistroIPV() {
     }, [fecha, setFecha]);
 
     const [dirty, setDirty] = useState(false);
+    useCambiosSinGuardar(dirty);
     const areaFromUrl = searchParams.get('area');
     const [activeArea, setActiveArea] = useState(areaFromUrl || '');
 
@@ -95,8 +97,11 @@ function RegistroIPV() {
     };
 
     const onGuardar = async () => {
-        await handleGuardar();
-        setDirty(false);
+        if (await handleGuardar()) setDirty(false);
+    };
+
+    const onCalcularConsumo = async () => {
+        if (await handleCalcularConsumo()) setDirty(true);
     };
 
     const onLimpiar = async () => {
@@ -155,7 +160,7 @@ function RegistroIPV() {
                         </button>
                         {showMore && (
                             <div className="ipv-more-menu">
-                                <button type="button" onClick={() => { handleCalcularConsumo(); setShowMore(false); }}>Calcular Consumo</button>
+                                <button type="button" onClick={() => { onCalcularConsumo(); setShowMore(false); }}>Calcular Consumo</button>
                                 <button type="button" onClick={() => { handleCalcularDiferencias(); setShowMore(false); }}>Calcular Diferencias</button>
                                 <button type="button" onClick={() => { onLimpiar(); setShowMore(false); }}>Limpiar Datos</button>
                             </div>
