@@ -69,6 +69,17 @@ conexión a la BD a propósito en vez de intentar un hot-swap). Mecánica:
 - Se conservan como máximo 7 backups; al crear uno nuevo se borran
   automáticamente los más viejos (`internal/appboot/backup.go`,
   `backupsARetener`).
+- Solo se listan, restauran y borran ficheros `<nombre de la BD>_AAAAMMDD_HHMMSS.db`;
+  cualquier otro `.db` de la carpeta se ignora. La antigüedad sale del nombre,
+  no de la fecha de modificación.
+- Cada BD tiene una identidad fija (`configuracion.negocio_id`). En una carpeta
+  configurada a mano, los backups van en `<carpeta>/<negocio_id>/`, así varios
+  negocios pueden compartirla. Los guardados antes de este cambio directamente
+  en la carpeta no se tocan, pero hay que copiarlos a la subcarpeta para verlos.
+  Copiar a mano una BD duplica su identidad: ambas compartirían subcarpeta.
+- Restaurar prepara primero una copia (integridad, migraciones, que no sea de
+  otro negocio) y solo al final sustituye la BD con un renombrado. Si algo
+  falla antes, los datos actuales quedan intactos.
 - La carpeta de destino es configurable (por defecto, `<datadir>/backups`);
   puede apuntarse a una carpeta ya sincronizada por Dropbox/Drive/similar
   para tener una copia fuera de la máquina. Se guarda en la tabla

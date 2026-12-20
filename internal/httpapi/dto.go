@@ -351,12 +351,13 @@ type importVentasDTO struct {
 // configuración del negocio
 
 type configuracionDTO struct {
+	NegocioID     string `json:"negocio_id"` // solo lectura
 	NombreNegocio string `json:"nombre_negocio"`
 	BackupDir     string `json:"backup_dir"`
 }
 
 func toConfiguracionDTO(c domain.Configuracion) configuracionDTO {
-	return configuracionDTO{NombreNegocio: c.NombreNegocio, BackupDir: c.BackupDir}
+	return configuracionDTO{NegocioID: c.NegocioID, NombreNegocio: c.NombreNegocio, BackupDir: c.BackupDir}
 }
 
 // configuracionUpdateDTO es una actualización PARCIAL: un campo en nil (el

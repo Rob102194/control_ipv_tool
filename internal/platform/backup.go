@@ -4,10 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -22,24 +20,50 @@ type BackupInfo struct {
 
 const backupTimestampLayout = "20060102_150405"
 
-// backupNombreRe es el único patrón de nombre que CrearBackup genera y que
-// RutaBackup/ListarBackups aceptan. Sirve de defensa en profundidad contra
-// path traversal: un nombre que no case con esto (p. ej. "../../etc/passwd")
-// se rechaza antes de tocar el filesystem.
-var backupNombreRe = regexp.MustCompile(`^[A-Za-z0-9_.-]+\.db$`)
+// prefijoBackup es la parte del nombre anterior a la fecha: el nombre del
+// fichero de la BD sin extensión.
+func prefijoBackup(dbPath string) string {
+	base := filepath.Base(dbPath)
+	if p := strings.TrimSuffix(base, filepath.Ext(base)); p != "" {
+		return p
+	}
+	return "inventario"
+}
+
+// fechaDeBackup extrae la fecha de un nombre "<prefijo>_AAAAMMDD_HHMMSS.db" y
+// dice si el nombre es exactamente de los que CrearBackup genera para dbPath.
+// Es lo que impide listar, restaurar o BORRAR (retención) cualquier otro .db
+// que el usuario tenga en la carpeta, y de paso path traversal.
+func fechaDeBackup(dbPath, nombre string) (time.Time, bool) {
+	resto, ok := strings.CutPrefix(nombre, prefijoBackup(dbPath)+"_")
+	if !ok {
+		return time.Time{}, false
+	}
+	resto, ok = strings.CutSuffix(resto, ".db")
+	if !ok || len(resto) != len(backupTimestampLayout) {
+		return time.Time{}, false
+	}
+	t, err := time.ParseInLocation(backupTimestampLayout, resto, time.Local)
+	return t, err == nil
+}
 
 // ResolverDirectorioBackups decide el directorio efectivo de backups: el
 // override del usuario (configuración del negocio) si no está vacío, o
-// <dirBD>/backups por defecto. En ambos casos lo crea si no existe y
-// comprueba que se pueda escribir de verdad — para fallar con un mensaje
-// claro en el momento de usarlo (crear/listar/restaurar), no a mitad de un
-// backup ya empezado.
-func ResolverDirectorioBackups(dirBD, override string) (string, error) {
+// <dirBD>/backups por defecto. Dentro del override usa una subcarpeta por
+// negocio, para que varios puedan compartir carpeta (p. ej. la misma de Drive)
+// sin ver ni borrar los backups de los demás. En ambos casos lo crea si no
+// existe y comprueba que se pueda escribir de verdad — para fallar con un
+// mensaje claro en el momento de usarlo (crear/listar/restaurar), no a mitad
+// de un backup ya empezado.
+func ResolverDirectorioBackups(dirBD, override, negocioID string) (string, error) {
 	dir := strings.TrimSpace(override)
 	if dir == "" {
 		dir = filepath.Join(dirBD, "backups")
 	} else {
-		dir = filepath.Clean(dir)
+		if negocioID == "" {
+			return "", fmt.Errorf("la base de datos no tiene identificador de negocio")
+		}
+		dir = filepath.Join(dir, negocioID)
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", fmt.Errorf("creando el directorio de backups %q: %w", dir, err)
@@ -60,13 +84,18 @@ func CrearBackup(ctx context.Context, db *sql.DB, dbPath, destDir string) (Backu
 	if err := os.MkdirAll(destDir, 0o755); err != nil {
 		return BackupInfo{}, fmt.Errorf("creando el directorio de backups %q: %w", destDir, err)
 	}
-	prefijo := strings.TrimSuffix(filepath.Base(dbPath), filepath.Ext(dbPath))
-	if prefijo == "" {
-		prefijo = "inventario"
+	// El nombre solo tiene precisión de segundos: si ya está ocupado se avanza
+	// al siguiente libre, para no sobrescribir nunca un backup existente.
+	ahora := time.Now().Truncate(time.Second)
+	var nombre, destino string
+	for {
+		nombre = fmt.Sprintf("%s_%s.db", prefijoBackup(dbPath), ahora.Format(backupTimestampLayout))
+		destino = filepath.Join(destDir, nombre)
+		if !fileExists(destino) {
+			break
+		}
+		ahora = ahora.Add(time.Second)
 	}
-	ahora := time.Now()
-	nombre := fmt.Sprintf("%s_%s.db", prefijo, ahora.Format(backupTimestampLayout))
-	destino := filepath.Join(destDir, nombre)
 	tmp := destino + ".tmp"
 	_ = os.Remove(tmp)
 
@@ -85,10 +114,12 @@ func CrearBackup(ctx context.Context, db *sql.DB, dbPath, destDir string) (Backu
 	return BackupInfo{Nombre: nombre, CreadoEn: ahora, TamanoBytes: fi.Size()}, nil
 }
 
-// ListarBackups lista los backups válidos de destDir, más reciente primero.
+// ListarBackups lista los backups de dbPath en destDir, más reciente primero.
+// La fecha sale del nombre y no del mtime, que cambia al copiar el fichero o
+// al sincronizarlo con la nube y haría que la retención borrase los que no son.
 // Un directorio que aún no existe se trata como "sin backups todavía", no
 // como error.
-func ListarBackups(destDir string) ([]BackupInfo, error) {
+func ListarBackups(destDir, dbPath string) ([]BackupInfo, error) {
 	entradas, err := os.ReadDir(destDir)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -98,14 +129,15 @@ func ListarBackups(destDir string) ([]BackupInfo, error) {
 	}
 	var out []BackupInfo
 	for _, e := range entradas {
-		if e.IsDir() || !backupNombreRe.MatchString(e.Name()) {
+		creado, ok := fechaDeBackup(dbPath, e.Name())
+		if e.IsDir() || !ok {
 			continue
 		}
 		fi, err := e.Info()
 		if err != nil {
 			continue
 		}
-		out = append(out, BackupInfo{Nombre: e.Name(), CreadoEn: fi.ModTime(), TamanoBytes: fi.Size()})
+		out = append(out, BackupInfo{Nombre: e.Name(), CreadoEn: creado, TamanoBytes: fi.Size()})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].CreadoEn.After(out[j].CreadoEn) })
 	return out, nil
@@ -114,8 +146,8 @@ func ListarBackups(destDir string) ([]BackupInfo, error) {
 // AplicarRetencion borra los backups más viejos de destDir, conservando como
 // mucho `mantener` (los más recientes). No devuelve error: una falla aislada
 // borrando un fichero viejo no debe tumbar el "crear backup" que la provocó.
-func AplicarRetencion(destDir string, mantener int) {
-	backups, err := ListarBackups(destDir)
+func AplicarRetencion(destDir, dbPath string, mantener int) {
+	backups, err := ListarBackups(destDir, dbPath)
 	if err != nil || len(backups) <= mantener {
 		return
 	}
@@ -127,42 +159,52 @@ func AplicarRetencion(destDir string, mantener int) {
 // RutaBackup valida `nombre` (debe caer exactamente en el patrón que
 // CrearBackup genera, sin separadores de ruta) y devuelve su ruta completa
 // dentro de destDir, comprobando que el fichero exista.
-func RutaBackup(destDir, nombre string) (string, error) {
-	limpio := filepath.Base(nombre)
-	if limpio != nombre || !backupNombreRe.MatchString(limpio) {
+func RutaBackup(destDir, dbPath, nombre string) (string, error) {
+	if _, ok := fechaDeBackup(dbPath, nombre); !ok {
 		return "", fmt.Errorf("nombre de backup inválido: %q", nombre)
 	}
-	ruta := filepath.Join(destDir, limpio)
+	ruta := filepath.Join(destDir, nombre)
 	if _, err := os.Stat(ruta); err != nil {
 		return "", err
 	}
 	return ruta, nil
 }
 
-// RestaurarArchivo reemplaza dbPath por una copia de backupPath. El llamador
-// debe haber cerrado ya cualquier *sql.DB abierto sobre dbPath: esta función
-// solo mueve archivos, no gestiona conexiones. Borra también -wal/-shm
-// residuales de la BD anterior para que no se repliquen contra el fichero
-// restaurado en el próximo arranque (backupPath, al venir de CrearBackup, ya
-// es un fichero limpio sin WAL pendiente).
-func RestaurarArchivo(dbPath, backupPath string) error {
-	for _, sufijo := range []string{"", "-wal", "-shm"} {
-		_ = os.Remove(dbPath + sufijo)
-	}
-
-	origen, err := os.Open(backupPath)
-	if err != nil {
-		return fmt.Errorf("abriendo el backup: %w", err)
-	}
-	defer origen.Close()
-
-	destino, err := os.Create(dbPath)
-	if err != nil {
-		return fmt.Errorf("creando %q: %w", dbPath, err)
-	}
-	if _, err := io.Copy(destino, origen); err != nil {
-		_ = destino.Close()
+// CopiarVerificado copia un backup a destino y comprueba que la copia sea una
+// BD SQLite íntegra. Se verifica la copia, no el original: así también se
+// detecta una copia incompleta (disco lleno, carpeta de nube desconectada).
+func CopiarVerificado(ctx context.Context, backupPath, destino string) error {
+	if err := copyFile(backupPath, destino); err != nil {
 		return fmt.Errorf("copiando el backup: %w", err)
 	}
-	return destino.Close()
+	db, err := sql.Open("sqlite", destino)
+	if err != nil {
+		return fmt.Errorf("abriendo la copia del backup: %w", err)
+	}
+	defer db.Close()
+	var res string
+	if err := db.QueryRowContext(ctx, "PRAGMA integrity_check(1)").Scan(&res); err != nil {
+		return fmt.Errorf("comprobando el backup: %w", err)
+	}
+	if res != "ok" {
+		return fmt.Errorf("el backup está dañado: %s", res)
+	}
+	return nil
+}
+
+// SustituirBD pone nuevaPath en el lugar de dbPath con un renombrado: o se
+// completa o la BD original queda como estaba. Ambas rutas deben estar en la
+// misma carpeta. El llamador debe haber volcado el WAL (checkpoint) y cerrado
+// toda conexión a las dos: aquí se borran los -wal/-shm residuales para que no
+// se repliquen contra la BD nueva, y eso perdería datos si hubiera pendientes.
+func SustituirBD(dbPath, nuevaPath string) error {
+	for _, sufijo := range []string{"-wal", "-shm"} {
+		if err := os.Remove(dbPath + sufijo); err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("retirando %q: %w", dbPath+sufijo, err)
+		}
+	}
+	if err := os.Rename(nuevaPath, dbPath); err != nil {
+		return fmt.Errorf("reemplazando la base de datos: %w", err)
+	}
+	return nil
 }

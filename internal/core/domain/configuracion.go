@@ -4,8 +4,11 @@ import "strings"
 
 // Configuracion agrupa los ajustes del negocio. Cada base de datos pertenece
 // a un único negocio (no hay multi-tenant todavía, ver docs/web-roadmap.md),
-// así que es una sola fila sin id de negocio.
+// así que es una sola fila.
 type Configuracion struct {
+	// NegocioID identifica de forma estable a qué negocio pertenece la BD. Lo
+	// asigna la aplicación en el primer arranque; el usuario no lo edita.
+	NegocioID     string
 	NombreNegocio string
 	// BackupDir es la carpeta donde se guardan los backups de la BD; "" usa
 	// el valor por defecto (junto a la propia BD). No se valida que exista o

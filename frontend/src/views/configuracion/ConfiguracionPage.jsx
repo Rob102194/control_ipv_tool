@@ -28,6 +28,7 @@ const ConfiguracionPage = () => {
   const [nombre, setNombre] = useState('');
   const [guardandoNombre, setGuardandoNombre] = useState(false);
 
+  const [negocioId, setNegocioId] = useState('');
   const [backupDir, setBackupDir] = useState('');
   const [guardandoBackupDir, setGuardandoBackupDir] = useState(false);
   const [eligiendoCarpeta, setEligiendoCarpeta] = useState(false);
@@ -43,6 +44,7 @@ const ConfiguracionPage = () => {
       setLoading(true);
       const { data } = await configuracionApi.obtener();
       setNombre(data.nombre_negocio || '');
+      setNegocioId(data.negocio_id || '');
       setBackupDir(data.backup_dir || '');
       setError('');
     } catch (err) {
@@ -261,6 +263,12 @@ const ConfiguracionPage = () => {
           <Form.Text style={{ color: 'var(--text-secondary)' }}>
             Por defecto se guardan junto a la base de datos. Puedes apuntarla a una carpeta ya sincronizada por
             Dropbox, Google Drive o similar, para tener una copia fuera de esta máquina.
+            {backupDir && negocioId && (
+              <>
+                {' '}Los backups de este negocio van en su propia subcarpeta: <code>{negocioId}</code>. Para ver
+                aquí backups guardados antes directamente en la carpeta, cópialos a esa subcarpeta.
+              </>
+            )}
           </Form.Text>
         </Form.Group>
         <Button

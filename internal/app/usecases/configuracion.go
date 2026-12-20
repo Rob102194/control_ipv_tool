@@ -38,3 +38,17 @@ func (s *ConfiguracionService) Actualizar(ctx context.Context, nombreNegocio, ba
 	}
 	return actual, nil
 }
+
+// AsegurarNegocioID devuelve la identidad de esta BD, generándola si aún no
+// tiene (instalación nueva o BD anterior a la migración 00005).
+func (s *ConfiguracionService) AsegurarNegocioID(ctx context.Context) (string, error) {
+	if err := s.Repos.Configuracion().AsignarNegocioID(ctx, s.IDs.New()); err != nil {
+		return "", err
+	}
+	// Se relee en vez de devolver el id generado: si ya había uno, manda ese.
+	c, err := s.Repos.Configuracion().Obtener(ctx)
+	if err != nil {
+		return "", err
+	}
+	return c.NegocioID, nil
+}

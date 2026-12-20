@@ -120,5 +120,8 @@ type HistorialRepository interface {
 // cada base de datos es de un único negocio).
 type ConfiguracionRepository interface {
 	Obtener(ctx context.Context) (domain.Configuracion, error)
+	// Guardar persiste los ajustes editables; ignora NegocioID.
 	Guardar(ctx context.Context, c domain.Configuracion) error
+	// AsignarNegocioID fija la identidad de la BD solo si aún no tiene una.
+	AsignarNegocioID(ctx context.Context, id string) error
 }

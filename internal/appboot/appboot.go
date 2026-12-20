@@ -86,7 +86,13 @@ func NewWithOptions(cfg platform.Config, logger *slog.Logger, opts Options) (*Ap
 		IDs:   platform.UUIDGen{},
 	})
 
-	bm := &backupManager{db: db, dbPath: dbPath, cfgSvc: services.Configuracion, logger: logger}
+	negocioID, err := services.Configuracion.AsegurarNegocioID(context.Background())
+	if err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+
+	bm := &backupManager{db: db, dbPath: dbPath, negocioID: negocioID, cfgSvc: services.Configuracion, logger: logger}
 
 	router := httpapi.NewRouter(httpapi.Deps{
 		Logger:         logger,
