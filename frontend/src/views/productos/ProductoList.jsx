@@ -1,12 +1,15 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { Table, Button, Container, Alert, Spinner, Form, Modal } from 'react-bootstrap';
 import { Link, useSearchParams } from 'react-router-dom';
+import { Download, History, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Aviso, Cargando, Encabezado, Modal, Pagina, Selector } from '@/components/app';
+import TablaHistorial from '@/components/TablaHistorial';
 // Importaciones de la API de productos
 import { obtenerProductos, eliminarProducto, exportarProductos, importarProductos } from '../../api/productoApi';
 import { obtenerHistorial } from '../../api/historialApi';
 import { useScrollRestore } from '../../hooks/useScrollRestore';
 import { useConfirm } from '../../contexts/ConfirmContext';
-import { DownloadIcon, UploadIcon, ClockIcon, PlusIcon, SearchIcon, PencilIcon, TrashIcon } from '../../components/icons';
 
 // Componente para mostrar la lista de productos
 const ProductoList = () => {
@@ -127,26 +130,17 @@ const ProductoList = () => {
     setHistory([]);
   };
 
-  // Muestra un spinner mientras se cargan los datos
-  if (loading) {
-    return (
-      <Container className="mt-5 text-center">
-        <Spinner animation="border" role="status">
-          <span className="visually-hidden">Cargando...</span>
-        </Spinner>
-      </Container>
-    );
-  }
+  if (loading) return <Cargando />;
 
   // Muestra un mensaje de error a pantalla completa solo si no hay nada que mostrar.
   if (error && productos.length === 0) {
     return (
-      <Container className="mt-5">
-        <Alert variant="danger">
+      <Pagina>
+        <Aviso>
           {error}{' '}
-          <Button variant="link" className="p-0 align-baseline" onClick={cargarProductos}>Reintentar</Button>
-        </Alert>
-      </Container>
+          <Button variant="link" onClick={cargarProductos}>Reintentar</Button>
+        </Aviso>
+      </Pagina>
     );
   }
 
@@ -155,90 +149,74 @@ const ProductoList = () => {
     producto.nombre.toLowerCase().includes(filtro.toLowerCase())
   );
 
-  // Renderiza la lista de productos
   return (
-    <Container className="mt-4">
-      <div className="page-header">
-        <div>
-          <h1>Productos</h1>
-          <p>Busca, edita y gestiona el catálogo de productos.</p>
-        </div>
-        <div className="page-actions">
-          <Button variant="outline-secondary" onClick={handleExportar}>
-            <DownloadIcon size={15} /> Exportar
-          </Button>
-          <Button variant="outline-secondary" onClick={handleImportClick}>
-            <UploadIcon size={15} /> Importar
-          </Button>
-          <Button variant="outline-secondary" onClick={handleShowHistory}>
-            <ClockIcon size={15} /> Historial
-          </Button>
-          <input
-            type="file"
-            ref={fileInputRef}
-            style={{ display: 'none' }}
-            onChange={handleImportar}
-            accept=".xlsx, .xls"
-          />
-          <Link to="/productos/nuevo" className="btn btn-primary d-inline-flex align-items-center gap-2">
-            <PlusIcon size={15} /> Nuevo Producto
-          </Link>
-        </div>
-      </div>
+    <Pagina>
+      <Encabezado titulo="Productos" descripcion="Busca, edita y gestiona el catálogo de productos.">
+        <Button variant="secondary" onClick={handleExportar}><Download /> Exportar</Button>
+        <Button variant="secondary" onClick={handleImportClick}><Upload /> Importar</Button>
+        <Button variant="secondary" onClick={handleShowHistory}><History /> Historial</Button>
+        <input
+          type="file"
+          ref={fileInputRef}
+          className="hidden"
+          onChange={handleImportar}
+          accept=".xlsx, .xls"
+        />
+        <Button asChild>
+          <Link to="/productos/nuevo"><Plus /> Nuevo producto</Link>
+        </Button>
+      </Encabezado>
 
-      {error && <Alert variant="danger" onClose={() => setError('')} dismissible>{error}</Alert>}
+      {error && <Aviso onClose={() => setError('')}>{error}</Aviso>}
 
-      {/* Campo de búsqueda y ordenamiento */}
-      <Form.Group className="mb-3 d-flex">
-        <div className="search-wrap me-2" style={{ flex: 1 }}>
-          <span className="search-icon"><SearchIcon size={15} /></span>
-          <Form.Control
-            type="text"
-            placeholder="Buscar producto por nombre..."
+      <div className="mb-3 flex flex-wrap gap-2">
+        <div className="relative min-w-[240px] flex-1">
+          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-form-media" aria-hidden="true" />
+          <Input
+            type="search"
+            className="pl-9"
+            placeholder="Buscar producto por nombre…"
+            aria-label="Buscar producto por nombre"
             value={filtro}
             onChange={(e) => setFiltro(e.target.value)}
           />
         </div>
-        <Form.Select value={sortBy} onChange={(e) => setSortBy(e.target.value)} style={{ width: '200px' }}>
-          <option value="nombre">Ordenar por Nombre</option>
-          <option value="modificado">Ordenar por Modificado</option>
-        </Form.Select>
-      </Form.Group>
+        <Selector value={sortBy} onChange={(e) => setSortBy(e.target.value)} className="w-[220px]" aria-label="Orden">
+          <option value="nombre">Ordenar por nombre</option>
+          <option value="modificado">Ordenar por última modificación</option>
+        </Selector>
+      </div>
 
-      <div className="list-card">
-        <table className="list-table">
+      <div className="hoja">
+        <table className="tabla tabla-apilable">
           <thead>
             <tr>
-              <th>Nombre</th>
-              <th>Unidad de Medida</th>
-              <th>Acciones</th>
+              <th scope="col">Nombre</th>
+              <th scope="col">Unidad de medida</th>
+              <th scope="col"><span className="sr-only">Acciones</span></th>
             </tr>
           </thead>
           <tbody>
             {productosFiltrados.length === 0 ? (
               <tr>
-                <td colSpan="3" style={{ textAlign: 'center' }}>No se encontraron productos.</td>
+                <td colSpan="3" className="vacio">
+                  {filtro ? `Ningún producto contiene «${filtro}».` : 'Todavía no hay productos.'}
+                </td>
               </tr>
             ) : (
               productosFiltrados.map((producto) => (
                 <tr key={producto.id}>
-                  <td data-label="Nombre" style={{ fontWeight: 600 }}>{producto.nombre}</td>
-                  <td data-label="Unidad de medida" style={{ color: 'var(--text-secondary)' }}>{producto.unidad_medida}</td>
-                  <td data-label="">
-                    <Link
-                      to={`/productos/editar/${producto.id}`}
-                      className="btn btn-outline-secondary btn-sm me-2 d-inline-flex align-items-center gap-1"
-                    >
-                      <PencilIcon size={13} /> Editar
-                    </Link>
-                    <Button
-                      variant="outline-danger"
-                      size="sm"
-                      className="d-inline-flex align-items-center gap-1"
-                      onClick={() => handleEliminar(producto.id)}
-                    >
-                      <TrashIcon size={13} /> Eliminar
-                    </Button>
+                  <td data-label="Nombre" className="font-semibold">{producto.nombre}</td>
+                  <td data-label="Unidad de medida" className="text-tinta-2">{producto.unidad_medida}</td>
+                  <td data-label="" className="w-[1%] whitespace-nowrap">
+                    <div className="flex justify-end gap-2">
+                      <Button asChild variant="secondary" size="sm">
+                        <Link to={`/productos/editar/${producto.id}`}><Pencil /> Editar</Link>
+                      </Button>
+                      <Button variant="destructive-outline" size="sm" onClick={() => handleEliminar(producto.id)}>
+                        <Trash2 /> Eliminar
+                      </Button>
+                    </div>
                   </td>
                 </tr>
               ))
@@ -247,45 +225,16 @@ const ProductoList = () => {
         </table>
       </div>
 
-      <Modal show={showHistory} onHide={handleCloseHistory}>
-        <Modal.Header closeButton>
-          <Modal.Title>Historial de Cambios de Productos</Modal.Title>
-        </Modal.Header>
-        <Modal.Body>
-          <Table striped bordered hover responsive>
-            <thead>
-              <tr>
-                <th>Fecha</th>
-                <th>Campo Modificado</th>
-                <th>Valor Anterior</th>
-                <th>Valor Nuevo</th>
-              </tr>
-            </thead>
-            <tbody>
-              {history.length === 0 ? (
-                <tr>
-                  <td colSpan="4" className="text-center">No hay historial de cambios.</td>
-                </tr>
-              ) : (
-                history.map((h) => (
-                  <tr key={h.id}>
-                    <td>{new Date(h.fecha_cambio).toLocaleString()}</td>
-                    <td>{h.campo_modificado}</td>
-                    <td>{h.valor_anterior}</td>
-                    <td>{h.valor_nuevo}</td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </Table>
-        </Modal.Body>
-        <Modal.Footer>
-          <Button variant="secondary" onClick={handleCloseHistory}>
-            Cerrar
-          </Button>
-        </Modal.Footer>
+      <Modal
+        abierto={showHistory}
+        onCerrar={handleCloseHistory}
+        titulo="Historial de cambios de productos"
+        ancho="lg"
+        pie={<Button variant="secondary" onClick={handleCloseHistory}>Cerrar</Button>}
+      >
+        <TablaHistorial historial={history} />
       </Modal>
-    </Container>
+    </Pagina>
   );
 };
 

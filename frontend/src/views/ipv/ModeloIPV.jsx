@@ -1,13 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { Button, Row, Col, Form, Alert, Spinner } from 'react-bootstrap';
-import { Typeahead } from 'react-bootstrap-typeahead';
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
-import 'react-bootstrap-typeahead/css/Typeahead.css';
+import { Check, GripVertical, Trash2 } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { Button } from '@/components/ui/button';
+import { Aviso, BotonAccion, Cargando, Combobox } from '@/components/app';
 import ipvApi from '../../api/ipvApi';
 import * as productoApi from '../../api/productoApi';
 import areaApi from '../../api/areaApi';
 import { useToast } from '../../contexts/ToastContext';
-import { CheckIcon, TrashIcon, iconoDeArea } from '../../components/icons';
 
 const ModeloIPV = () => {
     const showToast = useToast();
@@ -56,9 +56,8 @@ const ModeloIPV = () => {
         setSelectedArea(area);
     };
 
-    const handleAddProducto = (selected) => {
-        if (selected.length > 0) {
-            const producto = selected[0];
+    const handleAddProducto = (productoId, producto) => {
+        if (producto) {
             const areaId = selectedArea.id;
             const currentModel = modelos[areaId] || [];
             if (!currentModel.find(p => p.id === producto.id)) {
@@ -106,21 +105,13 @@ const ModeloIPV = () => {
         }
     };
 
-    if (loading && !areas.length) {
-        return (
-            <div className="text-center py-4">
-                <Spinner animation="border" role="status">
-                    <span className="visually-hidden">Cargando...</span>
-                </Spinner>
-            </div>
-        );
-    }
+    if (loading && !areas.length) return <Cargando />;
     if (loadError) {
         return (
-            <Alert variant="danger">
+            <Aviso>
                 {loadError}{' '}
-                <Button variant="link" className="p-0 align-baseline" onClick={cargarDatos}>Reintentar</Button>
-            </Alert>
+                <Button variant="link" onClick={cargarDatos}>Reintentar</Button>
+            </Aviso>
         );
     }
 
@@ -129,99 +120,95 @@ const ModeloIPV = () => {
         return producto ? `${producto.nombre} (${producto.unidad_medida})` : 'Producto no encontrado';
     };
 
+    const modelo = selectedArea ? (modelos[selectedArea.id] || []).sort((a, b) => a.orden - b.orden) : [];
+
     return (
-        <Row>
-            <Col md={4}>
-                <h2 style={{ fontSize: '0.9375rem', fontWeight: 700, marginBottom: '12px' }}>Áreas</h2>
-                <div className="list-card">
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-[240px_minmax(0,1fr)]">
+            <div>
+                <h3 className="etiqueta mb-2">Áreas</h3>
+                <div className="flex flex-col border border-regla" role="listbox" aria-label="Áreas">
                     {areas.map(area => {
-                        const AreaIcon = iconoDeArea(area.nombre);
                         const isActive = selectedArea?.id === area.id;
                         return (
-                            <div
+                            <button
                                 key={area.id}
-                                className="list-row"
-                                role="button"
-                                tabIndex={0}
+                                type="button"
+                                role="option"
+                                aria-selected={isActive}
                                 onClick={() => handleSelectArea(area)}
-                                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') handleSelectArea(area); }}
-                                style={{
-                                    cursor: 'pointer',
-                                    gap: '10px',
-                                    justifyContent: 'flex-start',
-                                    backgroundColor: isActive ? 'var(--color-primary-soft)' : undefined,
-                                    color: isActive ? 'var(--color-primary)' : undefined,
-                                    fontWeight: isActive ? 600 : undefined,
-                                }}
+                                className={cn(
+                                    'flex h-9 items-center border-b border-regla-fina px-3 text-left last:border-b-0',
+                                    isActive ? 'bg-form font-semibold text-white' : 'hover:bg-form-suave'
+                                )}
                             >
-                                <AreaIcon size={16} />
-                                {area.nombre}
-                            </div>
+                                <span className="truncate">{area.nombre}</span>
+                            </button>
                         );
                     })}
                 </div>
-            </Col>
-            <Col md={8}>
+            </div>
+            <div className="min-w-0">
                 {selectedArea ? (
-                    <div>
-                        <h2 style={{ fontSize: '0.9375rem', fontWeight: 700, marginBottom: '12px' }}>
-                            Productos para {selectedArea.nombre}
-                        </h2>
-                        {saveError && <Alert variant="danger" onClose={() => setSaveError('')} dismissible>{saveError}</Alert>}
-                        <Form.Group>
-                            <Typeahead
-                                id="producto-typeahead"
-                                options={productos}
-                                labelKey={option => `${option.nombre} (${option.unidad_medida})`}
-                                onChange={handleAddProducto}
-                                placeholder="Escriba para buscar y agregar un producto..."
-                                selected={[]}
-                                positionFixed
-                            />
-                        </Form.Group>
-                        <div className="list-card mt-3">
-                            <table className="list-table">
+                    <>
+                        <h3 className="mb-3 text-[15px] font-bold">Productos de {selectedArea.nombre}</h3>
+                        {saveError && <Aviso onClose={() => setSaveError('')}>{saveError}</Aviso>}
+                        <Combobox
+                            opciones={productos}
+                            etiquetaDe={(o) => `${o.nombre} (${o.unidad_medida})`}
+                            onChange={handleAddProducto}
+                            placeholder="Buscar un producto para agregarlo…"
+                            vacio="No se encontraron productos."
+                            aria-label="Agregar producto al modelo"
+                            fijo
+                        />
+                        <div className="mt-3 border border-regla">
+                            <table className="tabla">
                                 <thead>
                                     <tr>
-                                        <th>Producto</th>
-                                        <th>Acciones</th>
+                                        <th scope="col" className="w-10"><span className="sr-only">Orden</span></th>
+                                        <th scope="col">Producto</th>
+                                        <th scope="col"><span className="sr-only">Acciones</span></th>
                                     </tr>
                                 </thead>
                                 <DragDropContext onDragEnd={handleOnDragEnd}>
                                     <Droppable droppableId="productos">
                                         {(provided) => (
                                             <tbody {...provided.droppableProps} ref={provided.innerRef}>
-                                                {(modelos[selectedArea.id] || []).length === 0 ? (
+                                                {modelo.length === 0 ? (
                                                     <tr>
-                                                        <td colSpan="2" style={{ textAlign: 'center' }}>
+                                                        <td colSpan="3" className="vacio">
                                                             Todavía no hay productos en este modelo.
                                                         </td>
                                                     </tr>
-                                                ) : (
-                                                    (modelos[selectedArea.id] || []).sort((a, b) => a.orden - b.orden).map((producto, index) => (
-                                                        <Draggable key={`${selectedArea.id}-${producto.id}`} draggableId={`${selectedArea.id}-${producto.id}`} index={index}>
-                                                            {(provided) => (
-                                                                <tr
-                                                                    ref={provided.innerRef}
-                                                                    {...provided.draggableProps}
-                                                                    {...provided.dragHandleProps}
-                                                                >
-                                                                    <td data-label="Producto" style={{ fontWeight: 600 }}>{getProductoNombre(producto.id)}</td>
-                                                                    <td data-label="">
-                                                                        <Button
-                                                                            variant="outline-danger"
-                                                                            size="sm"
-                                                                            className="d-inline-flex align-items-center gap-1"
-                                                                            onClick={() => handleRemoveProducto(producto.id)}
-                                                                        >
-                                                                            <TrashIcon size={13} /> Eliminar
-                                                                        </Button>
-                                                                    </td>
-                                                                </tr>
-                                                            )}
-                                                        </Draggable>
-                                                    ))
-                                                )}
+                                                ) : modelo.map((producto, index) => (
+                                                    <Draggable key={`${selectedArea.id}-${producto.id}`} draggableId={`${selectedArea.id}-${producto.id}`} index={index}>
+                                                        {(provided, snapshot) => (
+                                                            <tr
+                                                                ref={provided.innerRef}
+                                                                {...provided.draggableProps}
+                                                                {...provided.dragHandleProps}
+                                                                className={cn('cursor-grab bg-hoja', snapshot.isDragging && 'outline outline-form')}
+                                                            >
+                                                                <td className="text-[12px] text-form-media">
+                                                                    <span className="inline-flex items-center gap-1">
+                                                                        <GripVertical className="size-3.5" aria-hidden="true" />
+                                                                        {String(index + 1).padStart(2, '0')}
+                                                                    </span>
+                                                                </td>
+                                                                <td className="font-semibold">{getProductoNombre(producto.id)}</td>
+                                                                <td className="w-[1%] text-right">
+                                                                    <Button
+                                                                        variant="destructive-outline"
+                                                                        size="sm"
+                                                                        onClick={() => handleRemoveProducto(producto.id)}
+                                                                    >
+                                                                        <Trash2 /> Quitar
+                                                                    </Button>
+                                                                </td>
+                                                            </tr>
+                                                        )}
+                                                    </Draggable>
+                                                ))}
                                                 {provided.placeholder}
                                             </tbody>
                                         )}
@@ -229,29 +216,24 @@ const ModeloIPV = () => {
                                 </DragDropContext>
                             </table>
                         </div>
-                        <Button
-                            variant="primary"
-                            className="mt-3 d-inline-flex align-items-center gap-2"
+                        <p className="mt-2 text-[13px] text-tinta-2">Arrastra los renglones para cambiar el orden en la hoja.</p>
+                        <BotonAccion
+                            className="mt-4"
+                            ocupado={saving}
+                            icono={<Check />}
+                            textoOcupado="Guardando…"
                             onClick={handleSaveChanges}
-                            disabled={saving}
                         >
-                            {saving ? (
-                                <>
-                                    <Spinner animation="border" size="sm" />
-                                    Guardando...
-                                </>
-                            ) : (
-                                <>
-                                    <CheckIcon size={15} /> Guardar Cambios
-                                </>
-                            )}
-                        </Button>
-                    </div>
+                            Guardar modelo de {selectedArea.nombre}
+                        </BotonAccion>
+                    </>
                 ) : (
-                    <Alert variant="info">Seleccione un área para configurar su modelo.</Alert>
+                    <div className="flex h-full min-h-[160px] items-center justify-center border border-dashed border-regla px-6 text-center text-tinta-2">
+                        Elige un área a la izquierda para configurar su modelo.
+                    </div>
                 )}
-            </Col>
-        </Row>
+            </div>
+        </div>
     );
 };
 

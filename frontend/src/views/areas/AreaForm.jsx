@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { Form, Button, Container, Alert, Spinner } from 'react-bootstrap';
 import { useNavigate, useParams, Link } from 'react-router-dom';
+import { Check } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Aviso, BotonAccion, Campo, Cargando, Encabezado, Pagina } from '@/components/app';
 // Importación de la API de áreas
 import areaApi from '../../api/areaApi';
-import { CheckIcon } from '../../components/icons';
 
 // Componente de formulario para crear y editar áreas
 const AreaForm = () => {
@@ -74,84 +76,40 @@ const AreaForm = () => {
     }
   };
 
-  // Muestra un spinner mientras se cargan los datos
-  if (loading) {
-    return (
-      <Container className="mt-5 text-center">
-        <Spinner animation="border" role="status">
-          <span className="visually-hidden">Cargando...</span>
-        </Spinner>
-      </Container>
-    );
-  }
+  if (loading) return <Cargando />;
 
-  // Renderiza el formulario
   return (
-    <Container className="mt-4" style={{ maxWidth: '560px' }}>
-      <div style={{ fontSize: '0.75rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-secondary)', marginBottom: '6px' }}>
-        <Link to="/areas" style={{ color: 'inherit' }}>Áreas</Link> / {id ? 'Editar' : 'Nueva'}
-      </div>
-      <h1 style={{ fontSize: '1.5rem', fontWeight: 700, marginBottom: '24px' }}>{id ? 'Editar Área' : 'Nueva Área'}</h1>
+    <Pagina ancho="max-w-[620px]">
+      <Encabezado
+        titulo={id ? 'Editar área' : 'Nueva área'}
+        migas={<><Link to="/areas" className="hover:text-form hover:underline">Áreas</Link> / {id ? 'Editar' : 'Nueva'}</>}
+      />
 
-      {error && <Alert variant="danger" className="mb-4">{error}</Alert>}
+      {error && <Aviso>{error}</Aviso>}
 
-      <div className="card">
-        <Form onSubmit={handleSubmit}>
-          {/* Campo Nombre */}
-          <Form.Group className="mb-3">
-            <Form.Label className="fw-semibold">Nombre</Form.Label>
-            <Form.Control
-              type="text"
-              name="nombre"
-              value={area.nombre}
-              onChange={handleChange}
-              required
-              placeholder="Ej: Pizzeria"
-            />
-          </Form.Group>
+      <form onSubmit={handleSubmit} className="hoja flex flex-col gap-4 px-6 py-5">
+        <Campo etiqueta="Nombre">
+          {({ id: campoId }) => (
+            <Input id={campoId} type="text" name="nombre" value={area.nombre} onChange={handleChange} required placeholder="Ej: Pizzería" />
+          )}
+        </Campo>
 
-          {/* Campo Código */}
-          <Form.Group className="mb-3">
-            <Form.Label className="fw-semibold">Código (Opcional)</Form.Label>
-            <Form.Control
-              type="text"
-              name="codigo"
-              value={area.codigo}
-              onChange={handleChange}
-              placeholder="Ej: PZ"
-            />
-          </Form.Group>
+        <Campo etiqueta="Código (opcional)">
+          {({ id: campoId }) => (
+            <Input id={campoId} type="text" name="codigo" value={area.codigo} onChange={handleChange} placeholder="Ej: PZ" className="w-40" />
+          )}
+        </Campo>
 
-          {/* Botones de acción */}
-          <div className="d-flex justify-content-end gap-2 pt-2 mt-2 border-top">
-            <Button
-              variant="outline-secondary"
-              onClick={() => navigate('/areas')}
-              disabled={saving}
-            >
-              Cancelar
-            </Button>
-            <Button
-              variant="primary"
-              type="submit"
-              disabled={saving}
-              className="d-inline-flex align-items-center gap-2"
-            >
-              {saving ? (
-                <>
-                  <Spinner animation="border" size="sm" />
-                  Guardando...
-                </>
-              ) : (
-                <>
-                  <CheckIcon size={15} /> Guardar
-                </>
-              )}
-            </Button>
-          </div>
-        </Form>
-      </div>
-    </Container>
+        <div className="mt-2 flex justify-end gap-2 border-t border-regla pt-4">
+          <Button type="button" variant="secondary" onClick={() => navigate('/areas')} disabled={saving}>
+            Cancelar
+          </Button>
+          <BotonAccion type="submit" ocupado={saving} icono={<Check />} textoOcupado="Guardando…">
+            Guardar área
+          </BotonAccion>
+        </div>
+      </form>
+    </Pagina>
   );
 };
 

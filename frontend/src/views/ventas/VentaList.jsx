@@ -1,43 +1,47 @@
 import React, { useState, useEffect } from 'react';
-import { Button, Container, Alert, Spinner, Form, Row, Col, Modal } from 'react-bootstrap';
+import { Check, Pencil, Search, Trash2, Upload } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Aviso, BotonAccion, Campo, Cargando, Encabezado, Modal, Pagina } from '@/components/app';
 import { getVentas, updateVenta, deleteVenta, importVentas, deleteVentas } from '../../api/ventaApi';
 import { formatDateLocal, formatDateEs } from '../../utils/date';
 import { useToast } from '../../contexts/ToastContext';
 import { useConfirm } from '../../contexts/ConfirmContext';
-import { PencilIcon, TrashIcon, SearchIcon, CheckIcon } from '../../components/icons';
 
 // Componente principal para la gestión de ventas.
 const VentaList = () => {
     // Estado para gestionar la vista actual ('importar' o 'consultar').
     const [view, setView] = useState('importar');
 
-    // Renderiza el componente principal y redirige a la vista seleccionada.
+    const PESTANAS = [
+        { id: 'importar', texto: 'Importar ventas' },
+        { id: 'consultar', texto: 'Consultar ventas' },
+    ];
+
     return (
-        <Container className="mt-4">
-            <div className="mb-4">
-                <h1 style={{ fontSize: '1.75rem', fontWeight: 700, marginBottom: '6px' }}>Ventas</h1>
-                <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.875rem' }}>
-                    Importa las ventas del día o consulta y corrige lo ya importado.
-                </p>
-            </div>
-            <div style={{ display: 'inline-flex', gap: '4px', backgroundColor: 'var(--color-base)', border: '1px solid var(--border-color)', borderRadius: '10px', padding: '4px', marginBottom: '24px' }}>
-                <button
-                    type="button"
-                    className={`ipv-tab${view === 'importar' ? ' active' : ''}`}
-                    onClick={() => setView('importar')}
-                >
-                    Importar Ventas
-                </button>
-                <button
-                    type="button"
-                    className={`ipv-tab${view === 'consultar' ? ' active' : ''}`}
-                    onClick={() => setView('consultar')}
-                >
-                    Consultar Ventas
-                </button>
+        <Pagina>
+            <Encabezado titulo="Ventas" descripcion="Importa las ventas del día o consulta y corrige lo ya importado." />
+            <div role="tablist" aria-label="Ventas" className="mb-6 flex border-b border-form">
+                {PESTANAS.map((p) => (
+                    <button
+                        key={p.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={view === p.id}
+                        onClick={() => setView(p.id)}
+                        className={cn(
+                            '-mb-px inline-flex h-11 items-center border-b-[3px] px-4 text-[14px]',
+                            view === p.id ? 'border-form font-bold text-tinta' : 'border-transparent text-tinta-2 hover:text-tinta'
+                        )}
+                    >
+                        {p.texto}
+                    </button>
+                ))}
             </div>
             {view === 'importar' ? <ImportarVentas /> : <ConsultarVentas />}
-        </Container>
+        </Pagina>
     );
 };
 
@@ -83,11 +87,10 @@ const ImportarVentas = () => {
     };
 
     return (
-        <div className="card" style={{ maxWidth: '720px' }}>
-            <h2 style={{ fontSize: '1.0625rem', fontWeight: 700, marginBottom: '16px' }}>Importar Ventas desde Excel</h2>
-            {error && <Alert variant="danger" style={{ whiteSpace: 'pre-line' }}>{error}</Alert>}
+        <div className="max-w-[720px]">
+            {error && <Aviso className="whitespace-pre-line">{error}</Aviso>}
             {resultado && (
-                <Alert variant="success" onClose={() => setResultado(null)} dismissible>
+                <Aviso tipo="exito" onClose={() => setResultado(null)}>
                     <div>{resultado.message}</div>
                     {resultado.nuevas_recetas?.length > 0 && (
                         <div className="mt-2">
@@ -95,47 +98,61 @@ const ImportarVentas = () => {
                             (sin ingredientes todavía): {resultado.nuevas_recetas.map((r) => r.nombre).join(', ')}.
                         </div>
                     )}
-                </Alert>
+                </Aviso>
             )}
-            <Row>
-                <Col md={6}>
-                    <Form.Group>
-                        <Form.Label className="fw-semibold">Archivo Excel</Form.Label>
-                        <Form.Control type="file" accept=".xlsx, .xls" onChange={(e) => setFile(e.target.files[0])} />
-                    </Form.Group>
-                </Col>
-                <Col md={6}>
-                    <Form.Group>
-                        <Form.Label className="fw-semibold">Fecha de las Ventas</Form.Label>
-                        <Form.Control type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} />
-                    </Form.Group>
-                </Col>
-            </Row>
-            <Button variant="primary" onClick={() => handleImport()} className="mt-3" disabled={!file || !fecha || loading}>
-                {loading ? <><Spinner as="span" animation="border" size="sm" /> Importando...</> : 'Importar'}
-            </Button>
-            <Modal show={preguntando} onHide={() => setPreguntando(false)} centered>
-                <Modal.Header closeButton>
-                    <Modal.Title style={{ fontSize: '1.0625rem', fontWeight: 700 }}>
-                        Esa fecha ya tiene ventas
-                    </Modal.Title>
-                </Modal.Header>
-                <Modal.Body>
-                    <p>
-                        El {formatDateEs(existentes.fecha)} ya tiene {existentes.cantidad === 1 ? '1 venta registrada' : `${existentes.cantidad} ventas registradas`}.
-                        Todavía no se ha importado nada.
-                    </p>
-                    <p className="mb-0" style={{ color: 'var(--text-secondary)' }}>
-                        <strong>Reemplazar</strong> borra las ventas de ese día y deja solo las del archivo.{' '}
-                        <strong>Agregar</strong> las suma; si es el mismo archivo, quedarán duplicadas.
-                        Si ya guardaste el IPV de ese día, vuelve a calcular su consumo después.
-                    </p>
-                </Modal.Body>
-                <Modal.Footer>
-                    <Button variant="outline-secondary" onClick={() => setPreguntando(false)}>Cancelar</Button>
-                    <Button variant="outline-secondary" onClick={() => handleImport('agregar')} disabled={!preguntando}>Agregar</Button>
-                    <Button variant="danger" onClick={() => handleImport('reemplazar')} disabled={!preguntando}>Reemplazar</Button>
-                </Modal.Footer>
+            <div className="hoja px-6 py-5">
+                <h2 className="mb-4 text-[17px] font-bold">Importar ventas desde Excel</h2>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1fr)_200px]">
+                    <Campo etiqueta="Archivo Excel">
+                        {({ id }) => (
+                            <Input
+                                id={id}
+                                type="file"
+                                accept=".xlsx, .xls"
+                                onChange={(e) => setFile(e.target.files[0])}
+                                className="cursor-pointer pt-1.5 file:mr-3 file:h-6 file:border file:border-form file:bg-hoja file:px-2 file:text-[13px] file:font-semibold file:text-form"
+                            />
+                        )}
+                    </Campo>
+                    <Campo etiqueta="Fecha de las ventas">
+                        {({ id }) => (
+                            <Input id={id} type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} />
+                        )}
+                    </Campo>
+                </div>
+                <div className="mt-5 border-t border-regla pt-4">
+                    <BotonAccion
+                        ocupado={loading}
+                        icono={<Upload />}
+                        textoOcupado="Importando…"
+                        onClick={() => handleImport()}
+                        disabled={!file || !fecha}
+                    >
+                        Importar ventas
+                    </BotonAccion>
+                </div>
+            </div>
+            <Modal
+                abierto={preguntando}
+                onCerrar={() => setPreguntando(false)}
+                titulo="Esa fecha ya tiene ventas"
+                pie={(
+                    <>
+                        <Button variant="secondary" onClick={() => setPreguntando(false)}>Cancelar</Button>
+                        <Button variant="outline" onClick={() => handleImport('agregar')} disabled={!preguntando}>Agregar</Button>
+                        <Button variant="destructive" onClick={() => handleImport('reemplazar')} disabled={!preguntando}>Reemplazar</Button>
+                    </>
+                )}
+            >
+                <p>
+                    El {formatDateEs(existentes.fecha)} ya tiene {existentes.cantidad === 1 ? '1 venta registrada' : `${existentes.cantidad} ventas registradas`}.
+                    Todavía no se ha importado nada.
+                </p>
+                <p className="mt-3 text-tinta-2">
+                    <strong className="text-tinta">Reemplazar</strong> borra las ventas de ese día y deja solo las del archivo.{' '}
+                    <strong className="text-tinta">Agregar</strong> las suma; si es el mismo archivo, quedarán duplicadas.
+                    Si ya guardaste el IPV de ese día, vuelve a calcular su consumo después.
+                </p>
             </Modal>
         </div>
     );
@@ -258,122 +275,115 @@ const ConsultarVentas = () => {
         }
     };
 
-    if (loading) return <Spinner animation="border" />;
+    if (loading) return <Cargando />;
     if (error && ventasOriginales.length === 0) {
         return (
-            <Alert variant="danger">
+            <Aviso>
                 {error}{' '}
-                <Button variant="link" className="p-0 align-baseline" onClick={() => setReloadToken(t => t + 1)}>
-                    Reintentar
-                </Button>
-            </Alert>
+                <Button variant="link" onClick={() => setReloadToken(t => t + 1)}>Reintentar</Button>
+            </Aviso>
         );
     }
 
+    const todas = selectedIds.length === ventas.length && ventas.length > 0;
+
     return (
         <div>
-            {error && <Alert variant="danger" onClose={() => setError('')} dismissible>{error}</Alert>}
-            <div className="card mb-3">
-                <Row className="align-items-end g-3">
-                    <Col md={3}>
-                        <Form.Group>
-                            <Form.Label className="fw-semibold">Fecha</Form.Label>
-                            <Form.Control type="date" value={fechaConsulta} onChange={(e) => setFechaConsulta(e.target.value)} />
-                        </Form.Group>
-                    </Col>
-                    <Col md={5}>
-                        <Form.Group>
-                            <Form.Label className="fw-semibold">Buscar por Receta</Form.Label>
-                            <div className="search-wrap">
-                                <span className="search-icon"><SearchIcon size={15} /></span>
-                                <Form.Control
-                                    type="text"
-                                    placeholder="Nombre de la receta..."
-                                    value={filtroNombre}
-                                    onChange={(e) => setFiltroNombre(e.target.value)}
-                                />
-                            </div>
-                        </Form.Group>
-                    </Col>
-                    <Col md={4} className="d-flex justify-content-end">
-                        {selectedIds.length > 0 && (
-                            <Button variant="danger" className="d-inline-flex align-items-center gap-2" onClick={handleDeleteSelected}>
-                                <TrashIcon size={15} /> Eliminar ({selectedIds.length}) seleccionadas
-                            </Button>
-                        )}
-                    </Col>
-                </Row>
+            {error && <Aviso onClose={() => setError('')}>{error}</Aviso>}
+            <div className="mb-3 flex flex-wrap items-end gap-3">
+                <Campo etiqueta="Fecha">
+                    {({ id }) => (
+                        <Input id={id} type="date" className="w-[180px]" value={fechaConsulta} onChange={(e) => setFechaConsulta(e.target.value)} />
+                    )}
+                </Campo>
+                <Campo etiqueta="Buscar por receta" className="min-w-[240px] flex-1">
+                    {({ id }) => (
+                        <div className="relative">
+                            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-form-media" aria-hidden="true" />
+                            <Input
+                                id={id}
+                                type="search"
+                                className="pl-9"
+                                placeholder="Nombre de la receta…"
+                                value={filtroNombre}
+                                onChange={(e) => setFiltroNombre(e.target.value)}
+                            />
+                        </div>
+                    )}
+                </Campo>
+                {selectedIds.length > 0 && (
+                    <Button variant="destructive" onClick={handleDeleteSelected}>
+                        <Trash2 /> Eliminar {selectedIds.length} {selectedIds.length === 1 ? 'seleccionada' : 'seleccionadas'}
+                    </Button>
+                )}
             </div>
-            <div className="list-card">
-                <table className="list-table">
+            <div className="hoja">
+                <table className="tabla tabla-apilable">
                     <thead>
                         <tr>
-                            <th style={{ width: '40px' }}>
-                                <Form.Check
-                                    type="checkbox"
+                            <th scope="col" className="w-10">
+                                <Checkbox
                                     aria-label="Seleccionar todas las ventas"
-                                    onChange={handleSelectAll}
-                                    checked={selectedIds.length === ventas.length && ventas.length > 0}
+                                    checked={todas}
+                                    onCheckedChange={(v) => handleSelectAll({ target: { checked: v === true } })}
+                                    className="bg-hoja"
                                 />
                             </th>
-                            <th>Receta</th>
-                            <th>Cantidad</th>
-                            <th>Fecha</th>
-                            <th>Acciones</th>
+                            <th scope="col">Receta</th>
+                            <th scope="col" className="num">Cantidad</th>
+                            <th scope="col">Fecha</th>
+                            <th scope="col"><span className="sr-only">Acciones</span></th>
                         </tr>
                     </thead>
                     <tbody>
                         {ventas.length === 0 ? (
-                            <tr><td colSpan="5" style={{ textAlign: 'center' }}>No hay ventas para la fecha seleccionada.</td></tr>
-                        ) : (
-                            ventas.map(venta => (
+                            <tr><td colSpan="5" className="vacio">No hay ventas para la fecha seleccionada.</td></tr>
+                        ) : ventas.map(venta => {
+                            const editando = editingId === venta.id;
+                            const elegida = selectedIds.includes(venta.id);
+                            return (
                                 <tr
                                     key={venta.id}
-                                    style={
-                                        editingId === venta.id
-                                            ? { backgroundColor: 'var(--warning-soft)' }
-                                            : selectedIds.includes(venta.id)
-                                                ? { backgroundColor: 'var(--color-primary-soft)' }
-                                                : undefined
-                                    }
+                                    className={cn(editando ? '[&>td]:bg-aviso-suave' : elegida && '[&>td]:bg-form-suave')}
                                 >
                                     <td data-label="">
-                                        <Form.Check
-                                            type="checkbox"
+                                        <Checkbox
                                             aria-label={`Seleccionar venta de ${venta.receta_nombre} del ${venta.fecha}`}
-                                            checked={selectedIds.includes(venta.id)}
-                                            onChange={() => handleSelect(venta.id)}
+                                            checked={elegida}
+                                            onCheckedChange={() => handleSelect(venta.id)}
                                         />
                                     </td>
-                                    <td data-label="Receta" style={{ fontWeight: 600 }}>{venta.receta_nombre}</td>
-                                    {editingId === venta.id ? (
+                                    <td data-label="Receta" className="font-semibold">{venta.receta_nombre}</td>
+                                    {editando ? (
                                         <>
-                                            <td data-label="Cantidad"><Form.Control type="number" name="cantidad" value={editedData.cantidad} onChange={handleFieldChange} /></td>
-                                            <td data-label="Fecha"><Form.Control type="date" name="fecha" value={editedData.fecha} onChange={handleFieldChange} /></td>
-                                            <td data-label="">
-                                                <Button variant="primary" size="sm" className="me-2 d-inline-flex align-items-center gap-1" onClick={() => handleSave(venta.id)}>
-                                                    <CheckIcon size={13} /> Guardar
-                                                </Button>
-                                                <Button variant="outline-secondary" size="sm" onClick={handleCancel}>Cancelar</Button>
+                                            <td data-label="Cantidad" className="num">
+                                                <Input type="number" name="cantidad" value={editedData.cantidad} onChange={handleFieldChange} className="ml-auto h-8 w-28 text-right" aria-label="Cantidad" />
+                                            </td>
+                                            <td data-label="Fecha">
+                                                <Input type="date" name="fecha" value={editedData.fecha} onChange={handleFieldChange} className="h-8 w-[170px]" aria-label="Fecha" />
+                                            </td>
+                                            <td data-label="" className="w-[1%] whitespace-nowrap">
+                                                <div className="flex justify-end gap-2">
+                                                    <Button size="sm" onClick={() => handleSave(venta.id)}><Check /> Guardar</Button>
+                                                    <Button variant="secondary" size="sm" onClick={handleCancel}>Cancelar</Button>
+                                                </div>
                                             </td>
                                         </>
                                     ) : (
                                         <>
-                                            <td data-label="Cantidad">{venta.cantidad}</td>
-                                            <td data-label="Fecha">{venta.fecha}</td>
-                                            <td data-label="">
-                                                <Button variant="outline-secondary" size="sm" className="me-2 d-inline-flex align-items-center gap-1" onClick={() => handleEdit(venta)}>
-                                                    <PencilIcon size={13} /> Editar
-                                                </Button>
-                                                <Button variant="outline-danger" size="sm" className="d-inline-flex align-items-center gap-1" onClick={() => handleDelete(venta.id)}>
-                                                    <TrashIcon size={13} /> Eliminar
-                                                </Button>
+                                            <td data-label="Cantidad" className="num">{venta.cantidad}</td>
+                                            <td data-label="Fecha" className="text-tinta-2">{venta.fecha.split('-').reverse().join('/')}</td>
+                                            <td data-label="" className="w-[1%] whitespace-nowrap">
+                                                <div className="flex justify-end gap-2">
+                                                    <Button variant="secondary" size="sm" onClick={() => handleEdit(venta)}><Pencil /> Editar</Button>
+                                                    <Button variant="destructive-outline" size="sm" onClick={() => handleDelete(venta.id)}><Trash2 /> Eliminar</Button>
+                                                </div>
                                             </td>
                                         </>
                                     )}
                                 </tr>
-                            ))
-                        )}
+                            );
+                        })}
                     </tbody>
                 </table>
             </div>

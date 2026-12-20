@@ -1,18 +1,31 @@
 import React, { createContext, useCallback, useContext, useState } from 'react';
-import { Modal, Button } from 'react-bootstrap';
-import { AlertTriangleIcon } from '../components/icons';
+import { AlertTriangle } from 'lucide-react';
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 
 // Reemplaza window.confirm(): igual que el toast, el diálogo nativo se ve
-// distinto por plataforma y no respeta el tema de la app. confirmar(...)
+// distinto por plataforma y no respeta el aspecto de la app. confirmar(...)
 // devuelve una Promise<boolean>, usable como `if (await confirmar(msg))`.
 const ConfirmContext = createContext(null);
 
 export function ConfirmProvider({ children }) {
     const [pedido, setPedido] = useState(null); // { mensaje, resolve, confirmLabel, danger }
+    // El texto se conserva aparte para que no desaparezca durante la
+    // animación de cierre.
+    const [visible, setVisible] = useState(null);
 
     const confirmar = useCallback((mensaje, opciones = {}) => {
         return new Promise((resolve) => {
-            setPedido({ mensaje, resolve, ...opciones });
+            const p = { mensaje, resolve, ...opciones };
+            setPedido(p);
+            setVisible(p);
         });
     }, []);
 
@@ -21,31 +34,39 @@ export function ConfirmProvider({ children }) {
         setPedido(null);
     };
 
+    const peligroso = visible?.danger !== false;
+
     return (
         <ConfirmContext.Provider value={confirmar}>
             {children}
-            <Modal show={!!pedido} onHide={() => resolver(false)} centered>
-                <Modal.Body className="d-flex gap-3 align-items-start pt-4">
-                    <span
-                        className="d-inline-flex align-items-center justify-content-center flex-shrink-0"
-                        style={{
-                            width: '40px', height: '40px', borderRadius: '50%',
-                            backgroundColor: 'var(--warning-soft)', color: 'var(--warning-ink)',
-                        }}
-                    >
-                        <AlertTriangleIcon size={20} />
-                    </span>
-                    <span style={{ paddingTop: '8px' }}>{pedido?.mensaje}</span>
-                </Modal.Body>
-                <Modal.Footer>
-                    <Button variant="outline-secondary" onClick={() => resolver(false)}>
-                        Cancelar
-                    </Button>
-                    <Button variant={pedido?.danger === false ? 'primary' : 'danger'} onClick={() => resolver(true)}>
-                        {pedido?.confirmLabel || 'Eliminar'}
-                    </Button>
-                </Modal.Footer>
-            </Modal>
+            <AlertDialog open={!!pedido} onOpenChange={(abierto) => { if (!abierto) resolver(false); }}>
+                <AlertDialogContent className="gap-0 p-0">
+                    <div className="flex items-start gap-4 px-6 pt-6 pb-5">
+                        <span className="inline-flex size-9 shrink-0 items-center justify-center border-2 border-aviso text-aviso">
+                            <AlertTriangle className="size-[18px]" aria-hidden="true" />
+                        </span>
+                        <div className="min-w-0 pt-1.5">
+                            <AlertDialogTitle className="text-[15px] leading-snug font-semibold text-pretty">
+                                {visible?.mensaje}
+                            </AlertDialogTitle>
+                            <AlertDialogDescription className="sr-only">
+                                Confirma o cancela esta acción.
+                            </AlertDialogDescription>
+                        </div>
+                    </div>
+                    <AlertDialogFooter className="border-t border-regla bg-papel px-6 py-3">
+                        <AlertDialogCancel variant="secondary" onClick={() => resolver(false)}>
+                            Cancelar
+                        </AlertDialogCancel>
+                        <AlertDialogAction
+                            variant={peligroso ? 'destructive' : 'default'}
+                            onClick={() => resolver(true)}
+                        >
+                            {visible?.confirmLabel || 'Eliminar'}
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
         </ConfirmContext.Provider>
     );
 }

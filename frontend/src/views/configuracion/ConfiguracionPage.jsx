@@ -1,5 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Container, Button, Form, Spinner, Alert } from 'react-bootstrap';
+import { Archive, Check, ChevronDown, Download, FolderOpen, Plus, RotateCcw } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Aviso, BotonAccion, Campo, Cargando, Encabezado, Pagina, Spinner } from '@/components/app';
 import configuracionApi from '../../api/configuracionApi';
 import backupApi from '../../api/backupApi';
 import { useToast } from '../../contexts/ToastContext';
@@ -8,7 +12,6 @@ import { useNegocios } from '../../contexts/NegociosContext';
 import { useRestoreLock } from '../../contexts/RestoreLockContext';
 import NegociosCard from './NegociosCard';
 import { formatDateTimeEs } from '../../utils/date';
-import { CheckIcon, ArchiveIcon, DownloadIcon, RefreshIcon, PlusIcon, FolderIcon, ChevronDownIcon } from '../../components/icons';
 
 function formatearTamano(bytes) {
   if (bytes < 1024) return `${bytes} B`;
@@ -181,186 +184,150 @@ const ConfiguracionPage = () => {
     }
   };
 
-  if (loading) {
-    return (
-      <Container className="mt-5 text-center">
-        <Spinner animation="border" role="status">
-          <span className="visually-hidden">Cargando...</span>
-        </Spinner>
-      </Container>
-    );
-  }
+  if (loading) return <Cargando />;
 
   return (
-    <Container className="mt-4">
-      <div className="page-header">
-        <div>
-          <h1>Configuración</h1>
-          <p>Ajustes del negocio y copias de seguridad de la base de datos.</p>
-        </div>
-        <div className="page-actions">
-          <Button
-            variant="primary"
-            onClick={crearBackup}
-            disabled={creandoBackup || restaurando !== null}
-            className="d-inline-flex align-items-center gap-2"
-          >
-            {creandoBackup ? <Spinner animation="border" size="sm" /> : <PlusIcon size={15} />}
-            Backup ahora
-          </Button>
-        </div>
-      </div>
+    <Pagina ancho="max-w-[760px]">
+      <Encabezado titulo="Configuración" descripcion="Ajustes del negocio y copias de seguridad de la base de datos.">
+        <BotonAccion ocupado={creandoBackup} icono={<Plus />} onClick={crearBackup} disabled={restaurando !== null}>
+          Backup ahora
+        </BotonAccion>
+      </Encabezado>
 
-      {error && <Alert variant="danger" onClose={() => setError('')} dismissible>{error}</Alert>}
+      {error && <Aviso onClose={() => setError('')}>{error}</Aviso>}
 
-      <div className="card mb-4" style={{ maxWidth: '560px' }}>
-        <h2 style={{ fontSize: '0.9375rem', fontWeight: 700, marginBottom: '14px' }}>{conNegocios ? 'Negocio abierto' : 'Negocio'}</h2>
-        <Form.Group className="mb-3">
-          <Form.Label className="fw-semibold">Nombre</Form.Label>
-          <Form.Control
-            type="text"
-            value={nombre}
-            onChange={(e) => setNombre(e.target.value)}
-            placeholder="Ej: Pizzería Don Mario"
-            maxLength={80}
-          />
-          <Form.Text style={{ color: 'var(--text-secondary)' }}>
-            {conNegocios
+      <section className="hoja mb-6" aria-labelledby="cfg-negocio">
+        <h2 id="cfg-negocio" className="border-b border-form px-6 py-3 text-[15px] font-bold">
+          {conNegocios ? 'Negocio abierto' : 'Negocio'}
+        </h2>
+        <div className="flex flex-wrap items-start gap-3 px-6 py-5">
+          <Campo
+            etiqueta="Nombre"
+            className="min-w-[260px] flex-1"
+            ayuda={conNegocios
               ? 'Se muestra en la barra superior y en el título de la ventana.'
               : 'Útil si operas más de un negocio con instalaciones separadas de la app: ayuda a distinguir cada ventana de un vistazo.'}
-          </Form.Text>
-        </Form.Group>
-        <Button
-          variant="primary"
-          onClick={guardarNombre}
-          disabled={guardandoNombre}
-          className="d-inline-flex align-items-center gap-2"
-        >
-          {guardandoNombre ? <Spinner animation="border" size="sm" /> : <CheckIcon size={15} />}
-          Guardar
-        </Button>
-      </div>
+          >
+            {({ id }) => (
+              <Input
+                id={id}
+                type="text"
+                value={nombre}
+                onChange={(e) => setNombre(e.target.value)}
+                placeholder="Ej: Pizzería Don Mario"
+                maxLength={80}
+              />
+            )}
+          </Campo>
+          <BotonAccion className="mt-[23px]" ocupado={guardandoNombre} icono={<Check />} onClick={guardarNombre}>
+            Guardar nombre
+          </BotonAccion>
+        </div>
+      </section>
 
       {conNegocios && <NegociosCard />}
 
-      <div className="card mb-4" style={{ maxWidth: '560px' }}>
-        <h2 style={{ fontSize: '0.9375rem', fontWeight: 700, marginBottom: '14px' }} className="d-flex align-items-center gap-2">
-          <ArchiveIcon size={16} /> Carpeta de backups
+      <section className="hoja mb-6" aria-labelledby="cfg-backups">
+        <h2 id="cfg-backups" className="flex items-center gap-2 border-b border-form px-6 py-3 text-[15px] font-bold">
+          <Archive className="size-4 text-form" aria-hidden="true" /> Carpeta de backups
         </h2>
-        <Form.Group className="mb-3">
-          <Form.Label className="fw-semibold">Ruta</Form.Label>
-          <div className="d-flex gap-2">
-            <Form.Control
-              type="text"
-              value={backupDir}
-              onChange={(e) => setBackupDir(e.target.value)}
-              placeholder="Dejar en blanco para usar la carpeta por defecto"
-            />
-            <Button
-              variant="outline-secondary"
-              onClick={elegirCarpeta}
-              disabled={eligiendoCarpeta}
-              className="d-inline-flex align-items-center gap-2 flex-shrink-0"
-            >
-              {eligiendoCarpeta ? <Spinner animation="border" size="sm" /> : <FolderIcon size={15} />}
-              Elegir carpeta…
-            </Button>
-          </div>
-          <Form.Text style={{ color: 'var(--text-secondary)' }}>
-            Por defecto se guardan junto a la base de datos. Puedes apuntarla a una carpeta ya sincronizada por
-            Dropbox, Google Drive o similar, para tener una copia fuera de esta máquina.
-            {backupDir && negocioId && (
+        <div className="px-6 py-5">
+          <Campo
+            etiqueta="Ruta"
+            ayuda={(
               <>
-                {' '}Los backups de este negocio van en su propia subcarpeta: <code>{negocioId}</code>. Para ver
-                aquí backups guardados antes directamente en la carpeta, cópialos a esa subcarpeta.
+                Por defecto se guardan junto a la base de datos. Puedes apuntarla a una carpeta ya sincronizada por
+                Dropbox, Google Drive o similar, para tener una copia fuera de esta máquina.
+                {backupDir && negocioId && (
+                  <>
+                    {' '}Los backups de este negocio van en su propia subcarpeta: <code className="bg-form-suave px-1 text-tinta">{negocioId}</code>. Para ver
+                    aquí backups guardados antes directamente en la carpeta, cópialos a esa subcarpeta.
+                  </>
+                )}
               </>
             )}
-          </Form.Text>
-        </Form.Group>
-        <Button
-          variant="outline-secondary"
-          onClick={guardarBackupDir}
-          disabled={guardandoBackupDir}
-          className="d-inline-flex align-items-center gap-2"
-        >
-          {guardandoBackupDir ? <Spinner animation="border" size="sm" /> : <CheckIcon size={15} />}
-          Guardar
-        </Button>
-      </div>
+          >
+            {({ id }) => (
+              <div className="flex gap-2">
+                <Input
+                  id={id}
+                  type="text"
+                  value={backupDir}
+                  onChange={(e) => setBackupDir(e.target.value)}
+                  placeholder="Dejar en blanco para usar la carpeta por defecto"
+                />
+                <BotonAccion variant="secondary" ocupado={eligiendoCarpeta} icono={<FolderOpen />} onClick={elegirCarpeta}>
+                  Elegir carpeta…
+                </BotonAccion>
+              </div>
+            )}
+          </Campo>
+          <BotonAccion className="mt-4" variant="outline" ocupado={guardandoBackupDir} icono={<Check />} onClick={guardarBackupDir}>
+            Guardar ruta
+          </BotonAccion>
+        </div>
+      </section>
 
-      <button
-        type="button"
-        onClick={() => setMostrarBackups((v) => !v)}
-        className="d-flex align-items-center gap-2 w-100 bg-transparent border-0 p-0 mb-2"
-        style={{ cursor: 'pointer' }}
-        aria-expanded={mostrarBackups}
-      >
-        <h2 style={{ fontSize: '0.9375rem', fontWeight: 700, margin: 0 }}>
-          Backups disponibles{!cargandoBackups && ` (${backups.length})`}
-        </h2>
-        <span
-          className="d-inline-flex"
-          style={{
-            transition: 'transform 0.15s ease',
-            transform: mostrarBackups ? 'rotate(180deg)' : 'none',
-            color: 'var(--text-secondary)',
-          }}
+      <section aria-labelledby="cfg-lista">
+        <button
+          type="button"
+          onClick={() => setMostrarBackups((v) => !v)}
+          className="mb-2.5 flex w-full items-center gap-2 text-left"
+          aria-expanded={mostrarBackups}
         >
-          <ChevronDownIcon size={16} />
-        </span>
-      </button>
-      {mostrarBackups && (
-        cargandoBackups ? (
-          <div className="text-center py-4">
-            <Spinner animation="border" size="sm" />
-          </div>
-        ) : backups.length === 0 ? (
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.875rem' }}>
-            Todavía no hay backups. Usa "Backup ahora" para crear el primero.
-          </p>
-        ) : (
-          <div className="list-card">
-            <table className="list-table">
-              <thead>
-                <tr>
-                  <th>Fecha</th>
-                  <th>Tamaño</th>
-                  <th>Acciones</th>
-                </tr>
-              </thead>
-              <tbody>
-                {backups.map((b) => (
-                  <tr key={b.nombre}>
-                    <td data-label="Fecha" style={{ fontWeight: 600 }}>{formatDateTimeEs(b.creado_en)}</td>
-                    <td data-label="Tamaño" style={{ color: 'var(--text-secondary)' }}>{formatearTamano(b.tamano_bytes)}</td>
-                    <td data-label="">
-                      <Button
-                        variant="outline-secondary"
-                        size="sm"
-                        className="me-2 d-inline-flex align-items-center gap-1"
-                        onClick={() => descargarBackup(b.nombre)}
-                      >
-                        <DownloadIcon size={13} /> Descargar
-                      </Button>
-                      <Button
-                        variant="outline-danger"
-                        size="sm"
-                        className="d-inline-flex align-items-center gap-1"
-                        onClick={() => restaurarBackup(b.nombre)}
-                        disabled={restaurando !== null}
-                      >
-                        {restaurando === b.nombre ? <Spinner animation="border" size="sm" /> : <RefreshIcon size={13} />}
-                        Restaurar
-                      </Button>
-                    </td>
+          <h2 id="cfg-lista" className="text-[15px] font-bold">
+            Backups disponibles{!cargandoBackups && ` (${backups.length})`}
+          </h2>
+          <ChevronDown
+            className={cn('size-4 text-form-media transition-transform duration-150', mostrarBackups && 'rotate-180')}
+            aria-hidden="true"
+          />
+        </button>
+        {mostrarBackups && (
+          cargandoBackups ? (
+            <Cargando texto="Cargando backups…" />
+          ) : backups.length === 0 ? (
+            <p className="text-tinta-2">Todavía no hay backups. Usa «Backup ahora» para crear el primero.</p>
+          ) : (
+            <div className="hoja">
+              <table className="tabla tabla-apilable">
+                <thead>
+                  <tr>
+                    <th scope="col">Fecha</th>
+                    <th scope="col" className="num">Tamaño</th>
+                    <th scope="col"><span className="sr-only">Acciones</span></th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )
-      )}
-    </Container>
+                </thead>
+                <tbody>
+                  {backups.map((b) => (
+                    <tr key={b.nombre}>
+                      <td data-label="Fecha" className="font-semibold">{formatDateTimeEs(b.creado_en)}</td>
+                      <td data-label="Tamaño" className="num text-tinta-2">{formatearTamano(b.tamano_bytes)}</td>
+                      <td data-label="" className="w-[1%] whitespace-nowrap">
+                        <div className="flex justify-end gap-2">
+                          <Button variant="secondary" size="sm" onClick={() => descargarBackup(b.nombre)}>
+                            <Download /> Descargar
+                          </Button>
+                          <Button
+                            variant="destructive-outline"
+                            size="sm"
+                            onClick={() => restaurarBackup(b.nombre)}
+                            disabled={restaurando !== null}
+                          >
+                            {restaurando === b.nombre ? <Spinner /> : <RotateCcw />}
+                            Restaurar
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )
+        )}
+      </section>
+    </Pagina>
   );
 };
 

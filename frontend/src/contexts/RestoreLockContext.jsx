@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState } from 'react';
-import { CheckIcon } from '../components/icons';
+import { CircleCheck } from 'lucide-react';
 
 // Tras restaurar un backup, el backend cierra la conexión a la BD a
 // propósito (ver internal/appboot/backup.go: no se intenta un hot-swap de la
@@ -42,28 +42,13 @@ export function RestoreLockProvider({ children }) {
         <RestoreLockContext.Provider value={bloquear}>
             {children}
             {bloqueado && (
-                <div
-                    style={{
-                        position: 'fixed', inset: 0, zIndex: 3000,
-                        backgroundColor: 'var(--color-base)',
-                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        padding: '24px',
-                    }}
-                >
-                    <div className="card" style={{ maxWidth: '420px', textAlign: 'center' }}>
-                        <div
-                            className="d-inline-flex align-items-center justify-content-center mx-auto mb-3"
-                            style={{
-                                width: '48px', height: '48px', borderRadius: '50%',
-                                backgroundColor: 'var(--color-tertiary-soft)', color: 'var(--color-tertiary)',
-                            }}
-                        >
-                            <CheckIcon size={22} />
-                        </div>
-                        <h2 style={{ fontSize: '1.125rem', fontWeight: 700, marginBottom: '8px' }}>
-                            Base de datos restaurada
-                        </h2>
-                        <p style={{ color: 'var(--text-secondary)', marginBottom: 0 }}>
+                <div className="fixed inset-0 z-[3000] flex items-center justify-center bg-papel p-6">
+                    <div className="hoja w-full max-w-[440px] px-8 py-7">
+                        <span className="sello mb-4 text-form">
+                            <CircleCheck className="size-4" aria-hidden="true" /> Restaurada
+                        </span>
+                        <h2 className="text-[19px] font-bold">Base de datos restaurada</h2>
+                        <p className="mt-2 text-tinta-2">
                             Cierra esta ventana y vuelve a abrir la aplicación para continuar.
                         </p>
                     </div>

@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { Button, Container, Alert, Spinner } from 'react-bootstrap';
 import { Link } from 'react-router-dom';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Aviso, Cargando, Encabezado, Pagina } from '@/components/app';
 // Importación de la API de áreas
 import areaApi from '../../api/areaApi';
 import { useConfirm } from '../../contexts/ConfirmContext';
-import { PlusIcon, PencilIcon, TrashIcon } from '../../components/icons';
 
 // Componente para mostrar la lista de áreas
 const AreaList = () => {
@@ -48,80 +49,62 @@ const AreaList = () => {
     }
   };
 
-  // Muestra un spinner mientras se cargan los datos
-  if (loading) {
-    return (
-      <Container className="mt-5 text-center">
-        <Spinner animation="border" role="status">
-          <span className="visually-hidden">Cargando...</span>
-        </Spinner>
-      </Container>
-    );
-  }
+  if (loading) return <Cargando />;
 
   // Muestra un mensaje de error a pantalla completa solo si no hay nada que mostrar.
   if (error && areas.length === 0) {
     return (
-      <Container className="mt-5">
-        <Alert variant="danger">
+      <Pagina>
+        <Aviso>
           {error}{' '}
-          <Button variant="link" className="p-0 align-baseline" onClick={cargarAreas}>Reintentar</Button>
-        </Alert>
-      </Container>
+          <Button variant="link" onClick={cargarAreas}>Reintentar</Button>
+        </Aviso>
+      </Pagina>
     );
   }
 
-  // Renderiza la lista de áreas
   return (
-    <Container className="mt-4" style={{ maxWidth: '900px' }}>
-      <div className="page-header">
-        <div>
-          <h1>Áreas</h1>
-          <p>Las áreas agrupan qué productos aparecen en la hoja de IPV de cada una.</p>
-        </div>
-        <Link to="/areas/nuevo" className="btn btn-primary d-inline-flex align-items-center gap-2">
-          <PlusIcon size={15} /> Nueva Área
-        </Link>
-      </div>
+    <Pagina ancho="max-w-[900px]">
+      <Encabezado titulo="Áreas" descripcion="Las áreas agrupan qué productos aparecen en la hoja de IPV de cada una.">
+        <Button asChild>
+          <Link to="/areas/nuevo"><Plus /> Nueva área</Link>
+        </Button>
+      </Encabezado>
 
-      {error && <Alert variant="danger" onClose={() => setError('')} dismissible>{error}</Alert>}
+      {error && <Aviso onClose={() => setError('')}>{error}</Aviso>}
 
-      <div className="list-card">
-        <table className="list-table">
+      <div className="hoja">
+        <table className="tabla tabla-apilable">
           <thead>
             <tr>
-              <th>Nombre</th>
-              <th>Código</th>
-              <th>Acciones</th>
+              <th scope="col">Nombre</th>
+              <th scope="col">Código</th>
+              <th scope="col"><span className="sr-only">Acciones</span></th>
             </tr>
           </thead>
           <tbody>
-            {areas.map((area) => (
+            {areas.length === 0 ? (
+              <tr><td colSpan="3" className="vacio">Todavía no hay áreas. Crea la primera con «Nueva área».</td></tr>
+            ) : areas.map((area) => (
               <tr key={area.id}>
-                <td data-label="Nombre" style={{ fontWeight: 600 }}>{area.nombre}</td>
-                <td data-label="Código" style={{ color: 'var(--text-secondary)' }}>{area.codigo || '— sin código —'}</td>
-                <td data-label="">
-                  <Link
-                    to={`/areas/editar/${area.id}`}
-                    className="btn btn-outline-secondary btn-sm me-2 d-inline-flex align-items-center gap-1"
-                  >
-                    <PencilIcon size={13} /> Editar
-                  </Link>
-                  <Button
-                    variant="outline-danger"
-                    size="sm"
-                    className="d-inline-flex align-items-center gap-1"
-                    onClick={() => handleEliminar(area.id)}
-                  >
-                    <TrashIcon size={13} /> Eliminar
-                  </Button>
+                <td data-label="Nombre" className="font-semibold">{area.nombre}</td>
+                <td data-label="Código" className="text-tinta-2">{area.codigo || '— sin código —'}</td>
+                <td data-label="" className="w-[1%] whitespace-nowrap">
+                  <div className="flex justify-end gap-2">
+                    <Button asChild variant="secondary" size="sm">
+                      <Link to={`/areas/editar/${area.id}`}><Pencil /> Editar</Link>
+                    </Button>
+                    <Button variant="destructive-outline" size="sm" onClick={() => handleEliminar(area.id)}>
+                      <Trash2 /> Eliminar
+                    </Button>
+                  </div>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-    </Container>
+    </Pagina>
   );
 };
 

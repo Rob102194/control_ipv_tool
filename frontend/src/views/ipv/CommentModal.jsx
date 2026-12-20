@@ -1,7 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { Modal, Button, Form } from 'react-bootstrap';
+import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
+import { Modal } from '@/components/app';
 
-function CommentModal({ show, onHide, onSave, onDelete, comment }) {
+// Comentario de una celda de la hoja: explica una cifra (p. ej. por qué hay
+// una diferencia) y aparece en las notas del informe.
+function CommentModal({ show, onHide, onSave, onDelete, comment, label }) {
     const [text, setText] = useState(comment || '');
 
     useEffect(() => {
@@ -19,27 +23,31 @@ function CommentModal({ show, onHide, onSave, onDelete, comment }) {
     };
 
     return (
-        <Modal show={show} onHide={onHide}>
-            <Modal.Header closeButton>
-                <Modal.Title>Comentario</Modal.Title>
-            </Modal.Header>
-            <Modal.Body>
-                <Form.Control
-                    as="textarea"
-                    rows={3}
-                    value={text}
-                    onChange={(e) => setText(e.target.value)}
-                />
-            </Modal.Body>
-            <Modal.Footer>
-                <Button variant="danger" onClick={handleDelete}>Eliminar</Button>
-                <Button variant="secondary" onClick={onHide}>
-                    Cerrar
-                </Button>
-                <Button variant="primary" onClick={handleSave}>
-                    Guardar
-                </Button>
-            </Modal.Footer>
+        <Modal
+            abierto={show}
+            onCerrar={onHide}
+            titulo="Comentario"
+            descripcion={label}
+            pie={(
+                <>
+                    {comment && (
+                        <Button variant="destructive-outline" className="sm:mr-auto" onClick={handleDelete}>
+                            Eliminar comentario
+                        </Button>
+                    )}
+                    <Button variant="secondary" onClick={onHide}>Cancelar</Button>
+                    <Button onClick={handleSave}>Guardar comentario</Button>
+                </>
+            )}
+        >
+            <Textarea
+                rows={4}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                aria-label="Texto del comentario"
+                placeholder="Por ejemplo: se rompió una botella al descargar."
+                autoFocus
+            />
         </Modal>
     );
 }

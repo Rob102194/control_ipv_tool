@@ -1,12 +1,14 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Modal, Button, Spinner, Alert } from 'react-bootstrap';
+import { ChevronRight, History, Layers, Plus } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Aviso, BotonAccion, Campo, Encabezado, Modal, Pagina, Spinner, Subtitulo } from '@/components/app';
 import { useIPV } from '../../hooks/useIPV';
 import ModeloIPV from './ModeloIPV';
 import IPVRegistrosList from './IPVRegistrosList';
 import ipvApi from '../../api/ipvApi';
 import { formatDateAyer, formatDateEs } from '../../utils/date';
-import { PlusIcon, ClockIcon, LayersIcon, iconoDeArea } from '../../components/icons';
 
 function IPVControl() {
     const navigate = useNavigate();
@@ -59,151 +61,133 @@ function IPVControl() {
     };
 
     return (
-        <div className="container-xl py-4">
-            <div className="mb-4">
-                <h1 style={{ fontSize: '1.75rem', fontWeight: 700 }}>Control de Inventario Diario (IPV)</h1>
-                <p className="mb-0" style={{ color: 'var(--text-secondary)' }}>
-                    Selecciona una fecha para registrar o consultar el inventario del día.
-                </p>
-            </div>
+        <Pagina>
+            <Encabezado
+                titulo="Control de inventario diario (IPV)"
+                descripcion="Elige la fecha para abrir su hoja: se rellena área por área y se guarda al terminar."
+            >
+                <Button variant="secondary" onClick={() => setShowModeloModal(true)}>
+                    <Layers /> Modelos de área
+                </Button>
+            </Encabezado>
 
-            {error && <Alert variant="danger">{error}</Alert>}
+            {error && <Aviso>{error}</Aviso>}
 
-            <div className="card d-flex flex-row flex-wrap align-items-end gap-3">
-                <div>
-                    <label className="form-label fw-bold text-uppercase" style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', letterSpacing: '0.03em' }} htmlFor="fechaSelector">
-                        Fecha
-                    </label>
-                    <input
-                        id="fechaSelector"
-                        type="date"
-                        className="form-control"
-                        style={{ width: '180px' }}
-                        value={fecha}
-                        onChange={(e) => setFecha(e.target.value)}
-                    />
-                </div>
-                <button
-                    type="button"
-                    className="btn btn-primary d-inline-flex align-items-center gap-2"
-                    disabled={!fecha || loading}
+            <div className="hoja flex flex-wrap items-end gap-3 px-5 py-4">
+                <Campo etiqueta="Fecha de la hoja">
+                    {({ id }) => (
+                        <Input
+                            id={id}
+                            type="date"
+                            className="w-[180px]"
+                            value={fecha}
+                            onChange={(e) => setFecha(e.target.value)}
+                        />
+                    )}
+                </Campo>
+                <BotonAccion
+                    ocupado={loading}
+                    icono={<Plus />}
+                    disabled={!fecha}
                     onClick={() => irARegistro(fecha)}
                 >
-                    {loading ? <Spinner as="span" animation="border" size="sm" /> : <PlusIcon size={16} />}
-                    Nuevo Registro Diario
-                </button>
-                <button
-                    type="button"
-                    className="btn btn-outline-secondary d-inline-flex align-items-center gap-2"
-                    onClick={() => setShowRegistrosListModal(true)}
-                >
-                    <ClockIcon size={16} /> Consultar Registros
-                </button>
-                <button
-                    type="button"
-                    className="btn btn-link ms-auto d-inline-flex align-items-center gap-2 text-decoration-none"
-                    style={{ color: 'var(--text-secondary)' }}
-                    onClick={() => setShowModeloModal(true)}
-                >
-                    <LayersIcon size={16} /> Crear Modelos de Área
-                </button>
+                    Abrir hoja del día
+                </BotonAccion>
+                <Button variant="outline" onClick={() => setShowRegistrosListModal(true)}>
+                    <History /> Consultar hojas guardadas
+                </Button>
             </div>
 
-            <div className="mt-5">
-                <h2 style={{ fontSize: '0.9375rem', fontWeight: 700 }}>
-                    Estado de hoy{fecha ? ` · ${formatDateEs(fecha)}` : ''}
-                </h2>
-                {areas.length === 0 ? (
-                    <p className="mt-2" style={{ color: 'var(--text-secondary)', fontSize: '0.875rem' }}>
-                        {loading ? 'Cargando áreas...' : 'No hay áreas con modelo de IPV configurado.'}
-                    </p>
-                ) : (
-                    <div className="row row-cols-1 row-cols-sm-2 row-cols-lg-4 g-3 mt-1">
-                        {areas.map(areaNombre => {
-                            const Icon = iconoDeArea(areaNombre);
-                            const cantidad = inventario[areaNombre].length;
-                            return (
-                                <div className="col" key={areaNombre}>
-                                    <div className="card area-card h-100" onClick={() => irARegistro(fecha, areaNombre)}>
-                                        <div className="area-icon-circle" style={{ backgroundColor: 'var(--color-primary-soft)', color: 'var(--color-primary)' }}>
-                                            <Icon size={18} />
-                                        </div>
-                                        <div>
-                                            <div className="fw-bold mb-1" style={{ fontSize: '0.9375rem' }}>{areaNombre}</div>
-                                            <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
-                                                {cantidad} {cantidad === 1 ? 'producto' : 'productos'} en el modelo
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            );
-                        })}
+            <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_380px]">
+                <section aria-labelledby="titulo-areas">
+                    <Subtitulo className="mb-2.5">
+                        <span id="titulo-areas">Áreas{fecha ? ` · ${formatDateEs(fecha)}` : ''}</span>
+                    </Subtitulo>
+                    <div className="hoja">
+                        <table className="tabla">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Área</th>
+                                    <th scope="col" className="num">Productos en el modelo</th>
+                                    <th scope="col"><span className="sr-only">Abrir</span></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {areas.length === 0 ? (
+                                    <tr>
+                                        <td colSpan="3" className="vacio">
+                                            {loading ? 'Cargando áreas…' : 'No hay áreas con modelo de IPV. Configúralas en «Modelos de área».'}
+                                        </td>
+                                    </tr>
+                                ) : areas.map(areaNombre => {
+                                    const cantidad = inventario[areaNombre].length;
+                                    return (
+                                        <tr key={areaNombre}>
+                                            <td className="font-semibold">{areaNombre}</td>
+                                            <td className="num">{cantidad}</td>
+                                            <td className="w-[1%] text-right whitespace-nowrap">
+                                                <Button variant="link" onClick={() => irARegistro(fecha, areaNombre)}>
+                                                    Abrir hoja de {areaNombre} <ChevronRight />
+                                                </Button>
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
                     </div>
-                )}
+                </section>
+
+                <section aria-labelledby="titulo-ultimos">
+                    <div className="mb-2.5 flex items-baseline justify-between">
+                        <Subtitulo><span id="titulo-ultimos">Últimas hojas guardadas</span></Subtitulo>
+                        <Button variant="link" className="text-[13px]" onClick={() => setShowRegistrosListModal(true)}>
+                            Ver todas
+                        </Button>
+                    </div>
+                    <div className="hoja">
+                        <table className="tabla">
+                            <tbody>
+                                {registrosLoading ? (
+                                    <tr><td className="vacio"><Spinner className="text-form" /></td></tr>
+                                ) : ultimosRegistros.length === 0 ? (
+                                    <tr><td className="vacio">Todavía no hay hojas guardadas.</td></tr>
+                                ) : ultimosRegistros.map(registro => (
+                                    <tr key={registro.fecha}>
+                                        <td className="font-semibold">{formatDateEs(registro.fecha)}</td>
+                                        <td className="w-[1%] text-right">
+                                            <Button variant="link" onClick={() => handleSelectRegistro(registro.fecha)}>
+                                                Ver
+                                            </Button>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
             </div>
 
-            <div className="mt-5">
-                <div className="d-flex align-items-center justify-content-between">
-                    <h2 style={{ fontSize: '0.9375rem', fontWeight: 700 }}>Últimos registros</h2>
-                    <button type="button" className="btn btn-link p-0 text-decoration-none" onClick={() => setShowRegistrosListModal(true)}>
-                        Ver todos
-                    </button>
-                </div>
-                <div className="card mt-2" style={{ padding: '4px 0' }}>
-                    {registrosLoading ? (
-                        <div className="text-center py-4">
-                            <Spinner animation="border" size="sm" />
-                        </div>
-                    ) : ultimosRegistros.length === 0 ? (
-                        <div className="text-center py-4" style={{ color: 'var(--text-secondary)', fontSize: '0.875rem' }}>
-                            Todavía no hay registros guardados.
-                        </div>
-                    ) : (
-                        ultimosRegistros.map(registro => (
-                            <div className="list-row" key={registro.fecha}>
-                                <span style={{ fontWeight: 600, fontSize: '0.875rem' }}>{formatDateEs(registro.fecha)}</span>
-                                <button
-                                    type="button"
-                                    className="btn btn-link p-0 fw-bold text-decoration-none"
-                                    style={{ fontSize: '0.8125rem' }}
-                                    onClick={() => handleSelectRegistro(registro.fecha)}
-                                >
-                                    Ver
-                                </button>
-                            </div>
-                        ))
-                    )}
-                </div>
-            </div>
-
-            <Modal show={showModeloModal} onHide={() => setShowModeloModal(false)} size="lg">
-                <Modal.Header closeButton>
-                    <Modal.Title>Configuración de Modelos de IPV</Modal.Title>
-                </Modal.Header>
-                <Modal.Body>
-                    <ModeloIPV />
-                </Modal.Body>
-                <Modal.Footer>
-                    <Button variant="secondary" onClick={() => setShowModeloModal(false)}>
-                        Cerrar
-                    </Button>
-                </Modal.Footer>
+            <Modal
+                abierto={showModeloModal}
+                onCerrar={() => setShowModeloModal(false)}
+                titulo="Modelos de área"
+                descripcion="Qué productos aparecen en la hoja de cada área, y en qué orden."
+                ancho="xl"
+                pie={<Button variant="secondary" onClick={() => setShowModeloModal(false)}>Cerrar</Button>}
+            >
+                <ModeloIPV />
             </Modal>
 
-            <Modal show={showRegistrosListModal} onHide={() => setShowRegistrosListModal(false)} size="lg">
-                <Modal.Header closeButton>
-                    <Modal.Title>Consultar Registros de IPV</Modal.Title>
-                </Modal.Header>
-                <Modal.Body>
-                    <IPVRegistrosList onSelectRegistro={handleSelectRegistro} />
-                </Modal.Body>
-                <Modal.Footer>
-                    <Button variant="secondary" onClick={() => setShowRegistrosListModal(false)}>
-                        Cerrar
-                    </Button>
-                </Modal.Footer>
+            <Modal
+                abierto={showRegistrosListModal}
+                onCerrar={() => setShowRegistrosListModal(false)}
+                titulo="Hojas guardadas"
+                pie={<Button variant="secondary" onClick={() => setShowRegistrosListModal(false)}>Cerrar</Button>}
+            >
+                <IPVRegistrosList onSelectRegistro={handleSelectRegistro} />
             </Modal>
-        </div>
+        </Pagina>
     );
 }
 

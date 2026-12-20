@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
-import { Button, Form, Spinner } from 'react-bootstrap';
+import { Plus } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { BotonAccion, Marca } from '@/components/app';
 import negocioApi from '../../api/negocioApi';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { nombreVisible, useNegocios } from '../../contexts/NegociosContext';
 import { useToast } from '../../contexts/ToastContext';
-import { PlusIcon } from '../../components/icons';
 
 // Lista de negocios de esta instalación: abrir, añadir y quitar de la lista.
 // El abierto se renombra en la tarjeta de encima.
@@ -56,24 +58,26 @@ const NegociosCard = () => {
   };
 
   return (
-    <div className="card mb-4" style={{ maxWidth: '560px' }}>
-      <h2 style={{ fontSize: '0.9375rem', fontWeight: 700, marginBottom: '4px' }}>Negocios</h2>
-      <p style={{ color: 'var(--text-secondary)', fontSize: '0.875rem' }}>
-        Cada negocio guarda sus productos, recetas, ventas e inventario por separado.
-      </p>
-      <ul className="list-unstyled mb-3">
+    <section className="hoja mb-6" aria-labelledby="cfg-negocios">
+      <div className="border-b border-form px-6 py-3">
+        <h2 id="cfg-negocios" className="text-[15px] font-bold">Negocios</h2>
+        <p className="mt-0.5 text-[13px] text-tinta-2">
+          Cada negocio guarda sus productos, recetas, ventas e inventario por separado.
+        </p>
+      </div>
+      <ul>
         {negocios.map((n) => (
-          <li key={n.id} className="d-flex align-items-center gap-2 py-2 border-bottom">
-            <span className="negocio-nombre me-auto" style={{ fontWeight: 600 }}>{nombreVisible(n)}</span>
+          <li key={n.id} className="flex min-h-11 items-center gap-2 border-b border-regla-fina px-6 py-1.5">
+            <span className="mr-auto min-w-0 truncate font-semibold">{nombreVisible(n)}</span>
             {n.id === activo ? (
-              <span className="ipv-badge ipv-badge-pos">Abierto</span>
+              <Marca tipo="exito">Abierto</Marca>
             ) : (
               <>
-                <Button variant="outline-secondary" size="sm" disabled={ocupado} onClick={() => cambiar(n)}>
+                <Button variant="secondary" size="sm" disabled={ocupado} onClick={() => cambiar(n)}>
                   Abrir
                 </Button>
                 {!n.principal && (
-                  <Button variant="outline-danger" size="sm" disabled={ocupado} onClick={() => quitar(n)}>
+                  <Button variant="destructive-outline" size="sm" disabled={ocupado} onClick={() => quitar(n)}>
                     Quitar
                   </Button>
                 )}
@@ -82,8 +86,8 @@ const NegociosCard = () => {
           </li>
         ))}
       </ul>
-      <Form onSubmit={crear} className="d-flex gap-2">
-        <Form.Control
+      <form onSubmit={crear} className="flex gap-2 bg-papel px-6 py-4">
+        <Input
           type="text"
           value={nombre}
           onChange={(e) => setNombre(e.target.value)}
@@ -91,17 +95,11 @@ const NegociosCard = () => {
           aria-label="Nombre del nuevo negocio"
           maxLength={80}
         />
-        <Button
-          type="submit"
-          variant="primary"
-          disabled={!nombre.trim() || ocupado}
-          className="d-inline-flex align-items-center gap-2 flex-shrink-0"
-        >
-          {ocupado ? <Spinner animation="border" size="sm" /> : <PlusIcon size={15} />}
-          Añadir
-        </Button>
-      </Form>
-    </div>
+        <BotonAccion type="submit" ocupado={ocupado} icono={<Plus />} disabled={!nombre.trim()}>
+          Añadir negocio
+        </BotonAccion>
+      </form>
+    </section>
   );
 };
 

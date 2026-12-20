@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { Button, Spinner } from 'react-bootstrap';
+import { Button } from '@/components/ui/button';
+import { Spinner } from '@/components/app';
 import negocioApi from '../api/negocioApi';
 import { hayCambiosSinGuardar } from '../utils/cambiosSinGuardar';
 import { useConfirm } from './ConfirmContext';
@@ -77,22 +78,18 @@ export function NegociosProvider({ children }) {
         <NegociosContext.Provider value={{ ...estado, cambiar, recargarLista, cerrarAviso }}>
             {children}
             {(cambiando || pantallaAntigua) && (
-                <div className="app-bloqueo" role="alertdialog" aria-live="assertive">
+                <div className="fixed inset-0 z-[3000] flex items-center justify-center bg-papel p-6" role="alertdialog" aria-live="assertive">
                     {pantallaAntigua ? (
-                        <div className="card" style={{ maxWidth: '420px', textAlign: 'center' }}>
-                            <h2 style={{ fontSize: '1.125rem', fontWeight: 700, marginBottom: '8px' }}>
-                                Se abrió otro negocio
-                            </h2>
-                            <p style={{ color: 'var(--text-secondary)' }}>
+                        <div className="hoja w-full max-w-[440px] px-8 py-7">
+                            <h2 className="text-[19px] font-bold">Se abrió otro negocio</h2>
+                            <p className="mt-2 mb-5 text-tinta-2">
                                 Esta pantalla es del negocio anterior. Lo último que intentaste hacer no se guardó.
                             </p>
-                            <div>
-                                <Button variant="primary" onClick={recargarDesdeInicio}>Ir al negocio abierto</Button>
-                            </div>
+                            <Button onClick={recargarDesdeInicio}>Ir al negocio abierto</Button>
                         </div>
                     ) : (
-                        <div className="d-inline-flex align-items-center gap-3">
-                            <Spinner animation="border" size="sm" /> Cambiando de negocio…
+                        <div className="inline-flex items-center gap-3 text-tinta-2">
+                            <Spinner className="size-5 text-form" /> Cambiando de negocio…
                         </div>
                     )}
                 </div>

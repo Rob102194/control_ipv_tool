@@ -1,105 +1,101 @@
 import React from 'react';
 import EditableCell from './EditableCell';
-import { LockIcon } from '../../components/icons';
 
-// Renderiza la tabla de inventario de un área: columna de ingrediente fija,
-// celdas editables con su input, y celdas calculadas (Consumo, Final Consumo)
-// distinguidas visualmente (fondo tintado + candado) para que no se confundan
-// con las editables.
-function AreaIPVTab({ areaData, onItemChange, onCommentChange }) {
-    const badgeClass = (diferencia) => {
-        if (diferencia < 0) return 'ipv-badge ipv-badge-neg';
-        if (diferencia > 0) return 'ipv-badge ipv-badge-pos';
-        return 'ipv-badge ipv-badge-zero';
-    };
+// Columnas del modelo IPV, en el orden del modelo en papel. Las calculadas
+// llevan su fórmula en la cabecera, con los números de columna, para que se
+// vea de dónde sale cada cifra.
+const COLUMNAS = [
+    { n: 1, campo: 'inicio', titulo: 'Inicio', editable: true },
+    { n: 2, campo: 'entradas', titulo: 'Entradas', editable: true },
+    { n: 3, campo: 'consumo', titulo: 'Consumo', formula: 'ventas × receta' },
+    { n: 4, campo: 'merma', titulo: 'Merma', editable: true },
+    { n: 5, campo: 'otras_salidas', titulo: 'Otras salidas', editable: true },
+    { n: 6, campo: 'final_fisico', titulo: 'Final físico', editable: true },
+    { n: 7, campo: 'final_teorico', titulo: 'Final consumo', formula: '1+2−3−4−5' },
+];
 
+const ETIQUETA_CAMPO = {
+    inicio: 'Inicio',
+    entradas: 'Entradas',
+    merma: 'Merma',
+    otras_salidas: 'Otras salidas',
+    final_fisico: 'Final físico',
+};
+
+const fmt = (v) => Number(v || 0).toFixed(3);
+
+// Un faltante se muestra con signo menos tipográfico (−), no con guion.
+const fmtDiferencia = (v) => {
+    const n = Number(v || 0);
+    return n < 0 ? `−${Math.abs(n).toFixed(3)}` : n.toFixed(3);
+};
+
+const claseDiferencia = (v) => {
+    const n = Number(v || 0);
+    if (n < -0.0005) return 'dif-neg';
+    if (n > 0.0005) return 'dif-pos';
+    return 'dif-cero';
+};
+
+// Tabla de inventario de un área: renglones numerados, celdas editables con
+// caja y celdas calculadas tintadas (sin caja), para que no se confundan.
+function AreaIPVTab({ areaData, unidades = {}, onItemChange, onCommentChange }) {
     return (
-        <div className="ipv-table-wrap">
-            <table className="ipv-table">
-                <thead>
-                    <tr>
-                        <th className="ipv-col-ing" style={{ width: '20%' }}>Ingrediente</th>
-                        <th style={{ width: '9%' }}>Inicio</th>
-                        <th style={{ width: '9%' }}>Entradas</th>
-                        <th style={{ width: '10%' }}>Consumo</th>
-                        <th style={{ width: '8%' }}>Merma</th>
-                        <th style={{ width: '11%' }}>Otras Salidas</th>
-                        <th style={{ width: '10%' }}>Final Físico</th>
-                        <th style={{ width: '10%' }}>Final Consumo</th>
-                        <th style={{ width: '13%' }}>Diferencia</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {areaData.map(item => (
+        <table className="tabla ipv-tabla min-w-[1040px]">
+            <thead>
+                <tr>
+                    <th className="ipv-col-rgl" scope="col"><span className="col-n">&nbsp;</span>Rgl.</th>
+                    <th className="ipv-col-ing" scope="col"><span className="col-n">&nbsp;</span>Ingrediente</th>
+                    {COLUMNAS.map(c => (
+                        <th key={c.campo} scope="col">
+                            <span className="col-n">({c.n})</span>
+                            {c.titulo}
+                            {c.formula && <span className="col-f">{c.formula}</span>}
+                        </th>
+                    ))}
+                    <th scope="col">
+                        <span className="col-n">(8)</span>
+                        Diferencia
+                        <span className="col-f">6−7</span>
+                    </th>
+                </tr>
+            </thead>
+            <tbody>
+                {areaData.map((item, i) => {
+                    const nombre = item.producto_nombre || 'Producto no encontrado';
+                    const unidad = unidades[item.producto_id];
+                    return (
                         <tr key={item.producto_id}>
-                            <td className="ipv-col-ing">{item.producto_nombre || 'Producto no encontrado'}</td>
-                            <td>
-                                <EditableCell
-                                    label={`Inicio de ${item.producto_nombre}`}
-                                    value={item.inicio}
-                                    onChange={(value) => onItemChange(item.producto_id, 'inicio', value)}
-                                    onCommentChange={(comment) => onCommentChange(item.producto_id, 'inicio', comment)}
-                                    comment={item.comentarios ? item.comentarios.inicio : ''}
-                                />
-                            </td>
-                            <td>
-                                <EditableCell
-                                    label={`Entradas de ${item.producto_nombre}`}
-                                    value={item.entradas}
-                                    onChange={(value) => onItemChange(item.producto_id, 'entradas', value)}
-                                    onCommentChange={(comment) => onCommentChange(item.producto_id, 'entradas', comment)}
-                                    comment={item.comentarios ? item.comentarios.entradas : ''}
-                                />
-                            </td>
-                            <td className="ipv-cell-readonly">
-                                <span className="ipv-cell-readonly-inner">
-                                    <LockIcon size={12} style={{ opacity: 0.6 }} />
-                                    {(item.consumo || 0).toFixed(3)}
+                            <td className="ipv-col-rgl">{String(i + 1).padStart(2, '0')}</td>
+                            <td className="ipv-col-ing" title={unidad ? `${nombre} (${unidad})` : nombre}>
+                                <span className="ipv-clamp">
+                                    <span className="ipv-nombre">{nombre}</span>
+                                    {unidad && <span className="ipv-unidad">{unidad.toLowerCase()}</span>}
                                 </span>
                             </td>
-                            <td>
-                                <EditableCell
-                                    label={`Merma de ${item.producto_nombre}`}
-                                    value={item.merma}
-                                    onChange={(value) => onItemChange(item.producto_id, 'merma', value)}
-                                    onCommentChange={(comment) => onCommentChange(item.producto_id, 'merma', comment)}
-                                    comment={item.comentarios ? item.comentarios.merma : ''}
-                                />
-                            </td>
-                            <td>
-                                <EditableCell
-                                    label={`Otras salidas de ${item.producto_nombre}`}
-                                    value={item.otras_salidas}
-                                    onChange={(value) => onItemChange(item.producto_id, 'otras_salidas', value)}
-                                    onCommentChange={(comment) => onCommentChange(item.producto_id, 'otras_salidas', comment)}
-                                    comment={item.comentarios ? item.comentarios.otras_salidas : ''}
-                                />
-                            </td>
-                            <td>
-                                <EditableCell
-                                    label={`Final físico de ${item.producto_nombre}`}
-                                    value={item.final_fisico}
-                                    onChange={(value) => onItemChange(item.producto_id, 'final_fisico', value)}
-                                    onCommentChange={(comment) => onCommentChange(item.producto_id, 'final_fisico', comment)}
-                                    comment={item.comentarios ? item.comentarios.final_fisico : ''}
-                                />
-                            </td>
-                            <td className="ipv-cell-readonly">
-                                <span className="ipv-cell-readonly-inner">
-                                    <LockIcon size={12} style={{ opacity: 0.6 }} />
-                                    {Number(item.final_teorico || 0).toFixed(3)}
-                                </span>
-                            </td>
-                            <td style={{ textAlign: 'right' }}>
-                                <span className={badgeClass(item.diferencia)}>
-                                    {Number(item.diferencia || 0).toFixed(3)}
-                                </span>
+                            {COLUMNAS.map(c => c.editable ? (
+                                <td key={c.campo}>
+                                    <EditableCell
+                                        label={`${ETIQUETA_CAMPO[c.campo]} de ${nombre}`}
+                                        value={item[c.campo]}
+                                        onChange={(value) => onItemChange(item.producto_id, c.campo, value)}
+                                        onCommentChange={(comment) => onCommentChange(item.producto_id, c.campo, comment)}
+                                        comment={item.comentarios ? item.comentarios[c.campo] : ''}
+                                    />
+                                </td>
+                            ) : (
+                                <td key={c.campo} className="calc" title="Calculado automáticamente">
+                                    {fmt(item[c.campo])}
+                                </td>
+                            ))}
+                            <td className={claseDiferencia(item.diferencia)}>
+                                {fmtDiferencia(item.diferencia)}
                             </td>
                         </tr>
-                    ))}
-                </tbody>
-            </table>
-        </div>
+                    );
+                })}
+            </tbody>
+        </table>
     );
 }
 

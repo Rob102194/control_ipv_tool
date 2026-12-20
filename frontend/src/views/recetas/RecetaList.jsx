@@ -1,14 +1,16 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Table, Button, Container, Alert, Spinner, Form, Modal } from 'react-bootstrap';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Typeahead } from 'react-bootstrap-typeahead';
-import 'react-bootstrap-typeahead/css/Typeahead.css';
+import { Download, History, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Aviso, Cargando, Combobox, Encabezado, Marca, Modal, Pagina, Selector, Spinner } from '@/components/app';
+import TablaHistorial from '@/components/TablaHistorial';
 import recetaApi from '../../api/recetaApi';
 import * as productoApi from '../../api/productoApi';
 import { obtenerHistorial } from '../../api/historialApi';
 import { useScrollRestore } from '../../hooks/useScrollRestore';
 import { useConfirm } from '../../contexts/ConfirmContext';
-import { DownloadIcon, UploadIcon, ClockIcon, PlusIcon, SearchIcon, PencilIcon, TrashIcon } from '../../components/icons';
 
 // Componente para listar, gestionar e importar recetas
 const RecetaList = () => {
@@ -113,26 +115,17 @@ const RecetaList = () => {
     setHistory([]);
   };
 
-  // Muestra un spinner de carga mientras se obtienen los datos
-  if (loading) {
-    return (
-      <Container className="mt-5 text-center">
-        <Spinner animation="border" role="status">
-          <span className="visually-hidden">Cargando...</span>
-        </Spinner>
-      </Container>
-    );
-  }
+  if (loading) return <Cargando />;
 
   // Muestra un mensaje de error a pantalla completa solo si no hay nada que mostrar.
   if (error && recetas.length === 0) {
     return (
-      <Container className="mt-5">
-        <Alert variant="danger">
+      <Pagina>
+        <Aviso>
           {error}{' '}
-          <Button variant="link" className="p-0 align-baseline" onClick={cargarRecetas}>Reintentar</Button>
-        </Alert>
-      </Container>
+          <Button variant="link" onClick={cargarRecetas}>Reintentar</Button>
+        </Aviso>
+      </Pagina>
     );
   }
 
@@ -187,189 +180,131 @@ const RecetaList = () => {
     }
   };
 
-  // Renderizado del componente
+  const soloSinIngredientes = filterBy === 'sin_ingredientes';
+
   return (
-    <Container className="mt-4">
-      <div className="page-header">
-        <div>
-          <h1>Recetas</h1>
-          <p>Cada receta convierte una venta en consumo de ingredientes por área.</p>
-        </div>
-        <div className="page-actions">
-          <Button variant="outline-secondary" onClick={handleExportar}>
-            <DownloadIcon size={15} /> Exportar
-          </Button>
-          <Button variant="outline-secondary" onClick={handleImportClick} disabled={importing}>
-            {importing ? (
-              <>
-                <Spinner as="span" animation="border" size="sm" role="status" aria-hidden="true" />
-                <span className="visually-hidden">Importando...</span>
-              </>
-            ) : (
-              <><UploadIcon size={15} /> Importar</>
-            )}
-          </Button>
-          <Button variant="outline-secondary" onClick={handleShowHistory}>
-            <ClockIcon size={15} /> Historial
-          </Button>
-          <input
-            type="file"
-            ref={fileInputRef}
-            style={{ display: 'none' }}
-            onChange={handleFileChange}
-            accept=".xlsx, .xls"
-          />
-          <Link to="/recetas/nuevo" className="btn btn-primary d-inline-flex align-items-center gap-2">
-            <PlusIcon size={15} /> Nueva Receta
-          </Link>
-        </div>
-      </div>
+    <Pagina>
+      <Encabezado titulo="Recetas" descripcion="Cada receta convierte una venta en consumo de ingredientes por área.">
+        <Button variant="secondary" onClick={handleExportar}><Download /> Exportar</Button>
+        <Button variant="secondary" onClick={handleImportClick} disabled={importing}>
+          {importing ? <><Spinner label="Importando…" /> Importando…</> : <><Upload /> Importar</>}
+        </Button>
+        <Button variant="secondary" onClick={handleShowHistory}><History /> Historial</Button>
+        <input
+          type="file"
+          ref={fileInputRef}
+          className="hidden"
+          onChange={handleFileChange}
+          accept=".xlsx, .xls"
+        />
+        <Button asChild>
+          <Link to="/recetas/nuevo"><Plus /> Nueva receta</Link>
+        </Button>
+      </Encabezado>
 
-      {error && <Alert variant="danger" onClose={() => setError('')} dismissible>{error}</Alert>}
+      {error && <Aviso onClose={() => setError('')}>{error}</Aviso>}
 
-      {/* Muestra el resultado de la importación */}
       {importResult && (
-        <Alert variant="success" onClose={() => setImportResult(null)} dismissible>
+        <Aviso tipo="exito" onClose={() => setImportResult(null)}>
           {importResult.message}
-        </Alert>
+        </Aviso>
       )}
 
-      {/* Campo de búsqueda, ordenamiento y filtro */}
-      <Form.Group className="mb-3 d-flex align-items-center gap-2">
-        <div className="search-wrap" style={{ flex: 1 }}>
-          <span className="search-icon"><SearchIcon size={15} /></span>
-          <Form.Control
-            type="text"
-            placeholder="Buscar receta por nombre..."
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <div className="relative min-w-[220px] flex-1">
+          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-form-media" aria-hidden="true" />
+          <Input
+            type="search"
+            className="pl-9"
+            placeholder="Buscar receta por nombre…"
+            aria-label="Buscar receta por nombre"
             value={filtro}
             onChange={(e) => setFiltro(e.target.value)}
           />
         </div>
-        <div className="search-wrap" style={{ flex: 1 }}>
-          <span className="search-icon" style={{ zIndex: 1 }}><SearchIcon size={15} /></span>
-          <Typeahead
-            id="filtro-producto"
-            options={productos}
-            labelKey={option => `${option.nombre} (${option.unidad_medida})`}
-            selected={productos.filter(p => p.id === productoFiltroId)}
-            onChange={(selected) => setProductoFiltroId(selected.length > 0 ? selected[0].id : '')}
-            positionFixed
-            clearButton
-            placeholder="Filtrar por producto (ingrediente)..."
-            emptyLabel="No se encontraron productos"
-          />
-        </div>
-        <Form.Select value={sortBy} onChange={(e) => setSortBy(e.target.value)} style={{ width: '200px' }}>
-          <option value="nombre">Ordenar por Nombre</option>
-          <option value="modificado">Ordenar por Modificado</option>
-        </Form.Select>
-        <button
-          type="button"
-          className={`filter-chip${filterBy === 'sin_ingredientes' ? ' active' : ''}`}
-          onClick={() => setFilterBy(filterBy === 'sin_ingredientes' ? '' : 'sin_ingredientes')}
+        <Combobox
+          className="min-w-[220px] flex-1"
+          opciones={productos}
+          value={productoFiltroId}
+          etiquetaDe={(o) => `${o.nombre} (${o.unidad_medida})`}
+          onChange={(productoId) => setProductoFiltroId(productoId)}
+          placeholder="Filtrar por ingrediente…"
+          vacio="No se encontraron productos."
+          aria-label="Filtrar por ingrediente"
+          limpiable
+        />
+        <Selector value={sortBy} onChange={(e) => setSortBy(e.target.value)} className="w-[220px]" aria-label="Orden">
+          <option value="nombre">Ordenar por nombre</option>
+          <option value="modificado">Ordenar por última modificación</option>
+        </Selector>
+        <Button
+          variant={soloSinIngredientes ? 'outline' : 'secondary'}
+          aria-pressed={soloSinIngredientes}
+          onClick={() => setFilterBy(soloSinIngredientes ? '' : 'sin_ingredientes')}
+          className={cn(soloSinIngredientes && 'bg-form-suave')}
         >
-          <span className="filter-chip-dot"></span> Sin ingredientes
-        </button>
-      </Form.Group>
+          <span
+            className={cn('size-3 border-2 border-current', soloSinIngredientes && 'bg-current')}
+            aria-hidden="true"
+          />
+          Sin ingredientes
+        </Button>
+      </div>
 
-      {/* Tabla con la lista de recetas */}
-      <div className="list-card">
-        <table className="list-table">
+      <div className="hoja">
+        <table className="tabla tabla-apilable">
           <thead>
             <tr>
-              <th>Nombre</th>
-              <th>Estado</th>
-              <th>Ingredientes</th>
-              <th>Acciones</th>
+              <th scope="col">Nombre</th>
+              <th scope="col">Estado</th>
+              <th scope="col">Ingredientes</th>
+              <th scope="col"><span className="sr-only">Acciones</span></th>
             </tr>
           </thead>
           <tbody>
             {recetasFiltradas.length === 0 ? (
-              <tr>
-                <td colSpan="4" style={{ textAlign: 'center' }}>No se encontraron recetas.</td>
-              </tr>
-            ) : (
-              recetasFiltradas.map((receta) => (
-                <tr key={receta.id}>
-                  <td data-label="Nombre" style={{ fontWeight: 600 }}>{receta.nombre}</td>
-                  <td data-label="Estado">
-                    {receta.activa ? (
-                      <span className="ipv-badge ipv-badge-pos">Activa</span>
-                    ) : (
-                      <span className="ipv-badge ipv-badge-zero">Inactiva</span>
-                    )}
-                  </td>
-                  <td data-label="Ingredientes">
-                    {receta.ingredientes.length === 0 ? (
-                      <span className="ipv-badge ipv-badge-warn">Sin ingredientes</span>
-                    ) : (
-                      <span className="ipv-badge ipv-badge-zero">
-                        {receta.ingredientes.length} {receta.ingredientes.length === 1 ? 'ingrediente' : 'ingredientes'}
-                      </span>
-                    )}
-                  </td>
-                  <td data-label="">
-                    <Link
-                      to={`/recetas/editar/${receta.id}`}
-                      className="btn btn-outline-secondary btn-sm me-2 d-inline-flex align-items-center gap-1"
-                    >
-                      <PencilIcon size={13} /> Editar
-                    </Link>
-                    <Button
-                      variant="outline-danger"
-                      size="sm"
-                      className="d-inline-flex align-items-center gap-1"
-                      onClick={() => handleEliminar(receta.id)}
-                    >
-                      <TrashIcon size={13} /> Eliminar
+              <tr><td colSpan="4" className="vacio">No se encontraron recetas con estos filtros.</td></tr>
+            ) : recetasFiltradas.map((receta) => (
+              <tr key={receta.id}>
+                <td data-label="Nombre" className="font-semibold">{receta.nombre}</td>
+                <td data-label="Estado">
+                  {receta.activa ? <Marca tipo="exito">Activa</Marca> : <Marca>Inactiva</Marca>}
+                </td>
+                <td data-label="Ingredientes">
+                  {receta.ingredientes.length === 0 ? (
+                    <Marca tipo="aviso">Sin ingredientes</Marca>
+                  ) : (
+                    <span className="text-tinta-2">
+                      {receta.ingredientes.length} {receta.ingredientes.length === 1 ? 'ingrediente' : 'ingredientes'}
+                    </span>
+                  )}
+                </td>
+                <td data-label="" className="w-[1%] whitespace-nowrap">
+                  <div className="flex justify-end gap-2">
+                    <Button asChild variant="secondary" size="sm">
+                      <Link to={`/recetas/editar/${receta.id}`}><Pencil /> Editar</Link>
                     </Button>
-                  </td>
-                </tr>
-              ))
-            )}
+                    <Button variant="destructive-outline" size="sm" onClick={() => handleEliminar(receta.id)}>
+                      <Trash2 /> Eliminar
+                    </Button>
+                  </div>
+                </td>
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>
 
-      <Modal show={showHistory} onHide={handleCloseHistory}>
-        <Modal.Header closeButton>
-          <Modal.Title>Historial de Cambios de Recetas</Modal.Title>
-        </Modal.Header>
-        <Modal.Body>
-          <Table striped bordered hover responsive>
-            <thead>
-              <tr>
-                <th>Fecha</th>
-                <th>Campo Modificado</th>
-                <th>Valor Anterior</th>
-                <th>Valor Nuevo</th>
-              </tr>
-            </thead>
-            <tbody>
-              {history.length === 0 ? (
-                <tr>
-                  <td colSpan="4" className="text-center">No hay historial de cambios.</td>
-                </tr>
-              ) : (
-                history.map((h) => (
-                  <tr key={h.id}>
-                    <td>{new Date(h.fecha_cambio).toLocaleString()}</td>
-                    <td>{h.campo_modificado}</td>
-                    <td>{h.valor_anterior}</td>
-                    <td>{h.valor_nuevo}</td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </Table>
-        </Modal.Body>
-        <Modal.Footer>
-          <Button variant="secondary" onClick={handleCloseHistory}>
-            Cerrar
-          </Button>
-        </Modal.Footer>
+      <Modal
+        abierto={showHistory}
+        onCerrar={handleCloseHistory}
+        titulo="Historial de cambios de recetas"
+        ancho="lg"
+        pie={<Button variant="secondary" onClick={handleCloseHistory}>Cerrar</Button>}
+      >
+        <TablaHistorial historial={history} />
       </Modal>
-    </Container>
+    </Pagina>
   );
 };
 

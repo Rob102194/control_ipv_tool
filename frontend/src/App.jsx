@@ -1,10 +1,18 @@
-import React, { Suspense, lazy, useContext, useEffect, useRef, useState } from 'react';
-import { createBrowserRouter, RouterProvider, Link, Outlet, useLocation } from 'react-router-dom';
-import { Alert, Navbar, Nav, Container, Spinner } from 'react-bootstrap';
-import { ThemeContext } from './contexts/ThemeContext';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
+import { createBrowserRouter, RouterProvider, Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Check, ChevronDown, Plus, Settings } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { Aviso, Cargando } from '@/components/app';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { nombreVisible, useNegocios } from './contexts/NegociosContext';
 import configuracionApi from './api/configuracionApi';
-import { SunIcon, MoonIcon, PlusIcon, SettingsIcon, CheckIcon, ChevronDownIcon } from './components/icons';
 
 // Carga diferida de componentes de las vistas
 const ProductoList = lazy(() => import('./views/productos/ProductoList'));
@@ -18,25 +26,17 @@ const IPVControl = lazy(() => import('./views/ipv/IPVControl'));
 const RegistroIPV = lazy(() => import('./views/ipv/RegistroIPV'));
 const ConfiguracionPage = lazy(() => import('./views/configuracion/ConfiguracionPage'));
 
-// Componente para mostrar mientras se cargan los componentes diferidos
-const Loading = () => (
-  <div className="d-flex justify-content-center mt-5">
-    <Spinner animation="border" role="status">
-      <span className="visually-hidden">Cargando...</span>
-    </Spinner>
-  </div>
-);
-
 // Nombre del negocio abierto y, en escritorio, selector para cambiar a otro
 // (cada uno con su propia base de datos). También actualiza el título de la
 // pestaña en el despliegue web, donde no hay ventana nativa que lo muestre.
 // Crear, renombrar y quitar negocios se hace en /configuracion: todos los
 // ajustes de la app viven en un único lugar.
+const claseNegocio =
+  'inline-flex h-8 max-w-[260px] min-w-0 items-center gap-2 border whitespace-nowrap border-white/40 px-2.5 text-[13px] font-semibold text-white hover:border-white hover:bg-white/10 focus-visible:outline-white';
+
 const NegocioBadge = () => {
   const { disponible, activo, negocios, cambiar } = useNegocios();
   const [nombre, setNombre] = useState(null); // null = aún no cargó
-  const [abierto, setAbierto] = useState(false);
-  const ref = useRef(null);
 
   useEffect(() => {
     configuracionApi.obtener()
@@ -58,65 +58,43 @@ const NegocioBadge = () => {
     document.title = nombre ? `${nombre} · Control IPV` : 'Control IPV';
   }, [nombre]);
 
-  // Menú propio, sin Dropdown de react-bootstrap: choca con bootstrap.bundle
-  // (ver RegistroIPV.jsx).
-  useEffect(() => {
-    if (!abierto) return;
-    const onClick = (e) => { if (!ref.current?.contains(e.target)) setAbierto(false); };
-    const onKey = (e) => { if (e.key === 'Escape') setAbierto(false); };
-    document.addEventListener('mousedown', onClick);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onClick);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [abierto]);
-
   if (nombre === null) return null; // evita un parpadeo mientras carga
 
-  const clase = `negocio-badge${nombre ? '' : ' sin-nombre'}`;
   if (!disponible) {
     return (
-      <Link to="/configuracion" className={clase}>
-        {nombre || <><PlusIcon size={12} /> Nombre del negocio</>}
+      <Link to="/configuracion" className={cn(claseNegocio, !nombre && 'border-dashed font-medium text-white/80')}>
+        {nombre ? <span className="truncate">{nombre}</span> : <><Plus className="size-3.5" /> Nombre del negocio</>}
       </Link>
     );
   }
 
   return (
-    <div className="position-relative" ref={ref}>
-      <button
-        type="button"
-        className={clase}
-        onClick={() => setAbierto((v) => !v)}
-        aria-haspopup="true"
-        aria-expanded={abierto}
-        title="Cambiar de negocio"
-      >
-        <span className="negocio-nombre">{nombreVisible({ nombre })}</span> <ChevronDownIcon size={13} />
-      </button>
-      {abierto && (
-        <div className="negocio-menu">
-          {negocios.map((n) => (
-            <button
-              key={n.id}
-              type="button"
-              aria-current={n.id === activo || undefined}
-              onClick={() => {
-                setAbierto(false);
-                if (n.id !== activo) cambiar(n);
-              }}
-            >
-              <span className="negocio-nombre">{nombreVisible(n)}</span>
-              {n.id === activo && <CheckIcon size={14} />}
-            </button>
-          ))}
-          <Link to="/configuracion" onClick={() => setAbierto(false)}>
-            <PlusIcon size={13} /> Añadir o gestionar negocios
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger className={claseNegocio} title="Cambiar de negocio">
+        <span className="truncate">{nombreVisible({ nombre })}</span>
+        <ChevronDown className="size-3.5 shrink-0" aria-hidden="true" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-64">
+        <DropdownMenuLabel className="etiqueta">Negocios</DropdownMenuLabel>
+        {negocios.map((n) => (
+          <DropdownMenuItem
+            key={n.id}
+            aria-current={n.id === activo || undefined}
+            onSelect={() => { if (n.id !== activo) cambiar(n); }}
+            className={cn(n.id === activo && 'font-semibold text-form')}
+          >
+            <span className="min-w-0 flex-1 truncate">{nombreVisible(n)}</span>
+            {n.id === activo && <Check className="size-4 text-form" />}
+          </DropdownMenuItem>
+        ))}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem asChild>
+          <Link to="/configuracion" className="text-tinta-2">
+            <Plus className="size-4" /> Añadir o gestionar negocios
           </Link>
-        </div>
-      )}
-    </div>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 };
 
@@ -125,14 +103,21 @@ const AvisoNegocios = () => {
   const { aviso, cerrarAviso } = useNegocios();
   if (!aviso) return null;
   return (
-    <Container className="mt-3">
-      <Alert variant="warning" onClose={cerrarAviso} dismissible className="mb-0">{aviso}</Alert>
-    </Container>
+    <div className="mx-auto w-full max-w-[1200px] px-6 pt-4">
+      <Aviso tipo="aviso" onClose={cerrarAviso} className="mb-0">{aviso}</Aviso>
+    </div>
   );
 };
 
+const SECCIONES = [
+  { to: '/', texto: 'Control IPV' },
+  { to: '/productos', texto: 'Productos' },
+  { to: '/areas', texto: 'Áreas' },
+  { to: '/recetas', texto: 'Recetas' },
+  { to: '/ventas', texto: 'Ventas' },
+];
+
 const AppLayout = () => {
-  const { theme, toggleTheme } = useContext(ThemeContext);
   const location = useLocation();
   const isActive = (base) => {
     if (base === '/') return location.pathname === '/' || location.pathname.startsWith('/ipv/');
@@ -140,47 +125,57 @@ const AppLayout = () => {
   };
 
   return (
-    <>
-      <Navbar bg={theme} variant={theme} expand="lg" className="border-bottom">
-        <Container>
-          <Navbar.Brand as={Link} to="/">Gestión de Inventario</Navbar.Brand>
+    <div className="flex min-h-screen flex-col">
+      <header className="sticky top-0 z-40 bg-form text-white">
+        <div className="flex flex-wrap items-center gap-x-5 px-4 sm:px-6 md:h-[52px] md:flex-nowrap">
+          <Link
+            to="/"
+            className="flex h-[52px] shrink-0 items-center text-[15px] font-extrabold tracking-[0.05em] uppercase focus-visible:outline-white"
+            style={{ fontStretch: '80%' }}
+          >
+            Control IPV
+          </Link>
           <NegocioBadge />
-          <Navbar.Toggle aria-controls="basic-navbar-nav" className="ms-auto" />
-          <Navbar.Collapse id="basic-navbar-nav">
-            <Nav className="me-auto">
-              <Nav.Link as={Link} to="/" active={isActive('/')}>Control IPV</Nav.Link>
-              <Nav.Link as={Link} to="/productos" active={isActive('/productos')}>Productos</Nav.Link>
-              <Nav.Link as={Link} to="/areas" active={isActive('/areas')}>Áreas</Nav.Link>
-              <Nav.Link as={Link} to="/recetas" active={isActive('/recetas')}>Recetas</Nav.Link>
-              <Nav.Link as={Link} to="/ventas" active={isActive('/ventas')}>Ventas</Nav.Link>
-            </Nav>
-            <Link
-              to="/configuracion"
-              className="ipv-icon-btn"
-              aria-label="Configuración"
-              title="Configuración"
-            >
-              <SettingsIcon size={17} />
-            </Link>
-            <button
-              type="button"
-              className="ipv-icon-btn ms-2"
-              onClick={toggleTheme}
-              aria-label={theme === 'light' ? 'Cambiar a modo oscuro' : 'Cambiar a modo claro'}
-              title={theme === 'light' ? 'Modo oscuro' : 'Modo claro'}
-            >
-              {theme === 'light' ? <MoonIcon size={17} /> : <SunIcon size={17} />}
-            </button>
-          </Navbar.Collapse>
-        </Container>
-      </Navbar>
+          <nav
+            aria-label="Secciones"
+            className="order-last -mx-4 flex h-11 w-[calc(100%+2rem)] items-stretch overflow-x-auto border-t border-white/15 px-1 md:order-none md:mx-0 md:h-full md:w-auto md:min-w-0 md:flex-1 md:border-t-0 md:px-0"
+          >
+            {SECCIONES.map(({ to, texto }) => (
+              <NavLink
+                key={to}
+                to={to}
+                aria-current={isActive(to) ? 'page' : undefined}
+                className={cn(
+                  'inline-flex items-center px-3.5 text-[14px] whitespace-nowrap text-white/80 hover:text-white focus-visible:outline-white focus-visible:-outline-offset-2',
+                  isActive(to) && 'font-semibold text-white shadow-[inset_0_-3px_0_#fff]'
+                )}
+              >
+                {texto}
+              </NavLink>
+            ))}
+          </nav>
+          <NavLink
+            to="/configuracion"
+            aria-label="Configuración"
+            title="Configuración"
+            aria-current={isActive('/configuracion') ? 'page' : undefined}
+            className={cn(
+              'ml-auto inline-flex h-8 shrink-0 items-center gap-2 px-2.5 text-[13px] text-white/80 md:ml-0 hover:bg-white/10 hover:text-white focus-visible:outline-white',
+              isActive('/configuracion') && 'bg-white/15 text-white'
+            )}
+          >
+            <Settings className="size-4" aria-hidden="true" />
+            <span className="hidden md:inline">Configuración</span>
+          </NavLink>
+        </div>
+      </header>
       <AvisoNegocios />
-      <Container fluid className="mt-4 px-0">
-        <Suspense fallback={<Loading />}>
+      <main className="flex-1">
+        <Suspense fallback={<Cargando />}>
           <Outlet />
         </Suspense>
-      </Container>
-    </>
+      </main>
+    </div>
   );
 };
 

@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { Form, Button, Container, Alert, Spinner } from 'react-bootstrap';
 import { useNavigate, useParams, Link } from 'react-router-dom';
+import { Check } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Aviso, BotonAccion, Campo, Cargando, Encabezado, Pagina, Selector } from '@/components/app';
 // Importaciones de la API de productos
 import { obtenerProductoPorId, actualizarProducto, crearProducto } from '../../api/productoApi';
-import { CheckIcon } from '../../components/icons';
 
 // Lista de unidades de medida disponibles. "unidades" es la etiqueta
 // canónica para ítems contables (bebidas, platos, etc.); "u" quedó
@@ -119,101 +121,73 @@ const ProductoForm = ({ onProductoCreado }) => {
     }
   };
 
-  // Muestra un spinner mientras se cargan los datos
-  if (loading) {
+  if (loading) return <Cargando />;
+
+  const formulario = (
+    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+      <Campo etiqueta="Nombre">
+        {({ id: campoId }) => (
+          <Input
+            id={campoId}
+            type="text"
+            name="nombre"
+            value={producto.nombre}
+            onChange={handleChange}
+            required
+            placeholder="Ej: Queso Gouda"
+            autoFocus={!id}
+          />
+        )}
+      </Campo>
+
+      <Campo etiqueta="Unidad de medida">
+        {({ id: campoId }) => (
+          <Selector id={campoId} name="unidad_medida" value={producto.unidad_medida} onChange={handleChange} required>
+            {/* Si el valor cargado no es ninguna opción conocida (otro alias
+                legado no mapeado), se muestra igualmente en vez de
+                reemplazarlo en silencio por la primera opción. */}
+            {!unidadesMedida.includes(producto.unidad_medida) && producto.unidad_medida && (
+              <option value={producto.unidad_medida}>{producto.unidad_medida} (desconocida)</option>
+            )}
+            {unidadesMedida.map((um) => (
+              <option key={um} value={um}>{um}</option>
+            ))}
+          </Selector>
+        )}
+      </Campo>
+
+      <div className="mt-2 flex justify-end gap-2 border-t border-regla pt-4">
+        {!onProductoCreado && (
+          <Button type="button" variant="secondary" onClick={() => navigate(-1)} disabled={saving}>
+            Cancelar
+          </Button>
+        )}
+        <BotonAccion type="submit" ocupado={saving} icono={<Check />} textoOcupado="Guardando…">
+          Guardar producto
+        </BotonAccion>
+      </div>
+    </form>
+  );
+
+  // Embebido en el diálogo "Crear producto" de RecetaForm.
+  if (onProductoCreado) {
     return (
-      <Container className="mt-5 text-center">
-        <Spinner animation="border" role="status">
-          <span className="visually-hidden">Cargando...</span>
-        </Spinner>
-      </Container>
+      <>
+        {error && <Aviso>{error}</Aviso>}
+        {formulario}
+      </>
     );
   }
 
-  // Renderiza el formulario
   return (
-    <Container className="mt-4" style={{ maxWidth: onProductoCreado ? 'none' : '560px' }}>
-      {!onProductoCreado && (
-        <>
-          <div style={{ fontSize: '0.75rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-secondary)', marginBottom: '6px' }}>
-            <Link to="/productos" style={{ color: 'inherit' }}>Productos</Link> / {id ? 'Editar' : 'Nuevo'}
-          </div>
-          <h1 style={{ fontSize: '1.5rem', fontWeight: 700, marginBottom: '24px' }}>{id ? 'Editar Producto' : 'Nuevo Producto'}</h1>
-        </>
-      )}
-
-      {error && <Alert variant="danger" className="mb-4">{error}</Alert>}
-
-      <div className={onProductoCreado ? '' : 'card'}>
-        <Form onSubmit={handleSubmit}>
-          {/* Campo Nombre */}
-          <Form.Group className="mb-3">
-            <Form.Label className="fw-semibold">Nombre</Form.Label>
-            <Form.Control
-              type="text"
-              name="nombre"
-              value={producto.nombre}
-              onChange={handleChange}
-              required
-              placeholder="Ej: Queso Gouda"
-            />
-          </Form.Group>
-
-          {/* Campo Unidad de Medida */}
-          <Form.Group className="mb-3">
-            <Form.Label className="fw-semibold">Unidad de Medida</Form.Label>
-            <Form.Select
-              name="unidad_medida"
-              value={producto.unidad_medida}
-              onChange={handleChange}
-              required
-            >
-              {/* Si el valor cargado no es ninguna opción conocida (otro alias
-                  legado no mapeado), se muestra igualmente en vez de
-                  reemplazarlo en silencio por la primera opción. */}
-              {!unidadesMedida.includes(producto.unidad_medida) && producto.unidad_medida && (
-                <option value={producto.unidad_medida}>{producto.unidad_medida} (desconocida)</option>
-              )}
-              {unidadesMedida.map((um) => (
-                <option key={um} value={um}>
-                  {um}
-                </option>
-              ))}
-            </Form.Select>
-          </Form.Group>
-
-          {/* Botones de acción */}
-          <div className="d-flex justify-content-end gap-2 pt-2 mt-2 border-top">
-            {!onProductoCreado && (
-              <Button
-                variant="outline-secondary"
-                onClick={() => navigate(-1)}
-                disabled={saving}
-              >
-                Cancelar
-              </Button>
-            )}
-            <Button
-              variant="primary"
-              type="submit"
-              disabled={saving}
-              className="d-inline-flex align-items-center gap-2"
-            >
-              {saving ? (
-                <>
-                  <Spinner animation="border" size="sm" />
-                  Guardando...
-                </>
-              ) : (
-                <>
-                  <CheckIcon size={15} /> Guardar
-                </>
-              )}
-            </Button>
-          </div>
-        </Form>
-      </div>
-    </Container>
+    <Pagina ancho="max-w-[620px]">
+      <Encabezado
+        titulo={id ? 'Editar producto' : 'Nuevo producto'}
+        migas={<><Link to="/productos" className="hover:text-form hover:underline">Productos</Link> / {id ? 'Editar' : 'Nuevo'}</>}
+      />
+      {error && <Aviso>{error}</Aviso>}
+      <div className="hoja px-6 py-5">{formulario}</div>
+    </Pagina>
   );
 };
 

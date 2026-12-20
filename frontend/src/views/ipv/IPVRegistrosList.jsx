@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Button, Spinner, Alert } from 'react-bootstrap';
+import { Button } from '@/components/ui/button';
+import { Aviso, Spinner } from '@/components/app';
 import ipvApi from '../../api/ipvApi';
 import { formatDateEs } from '../../utils/date';
 
@@ -29,38 +30,33 @@ function IPVRegistrosList({ onSelectRegistro }) {
 
     if (error) {
         return (
-            <Alert variant="danger">
+            <Aviso>
                 {error}{' '}
-                <Button variant="link" className="p-0 align-baseline" onClick={fetchRegistros}>Reintentar</Button>
-            </Alert>
+                <Button variant="link" onClick={fetchRegistros}>Reintentar</Button>
+            </Aviso>
         );
     }
 
     return (
-        <div className="card" style={{ padding: '4px 0' }}>
-            {loading ? (
-                <div className="text-center py-4">
-                    <Spinner animation="border" size="sm" />
-                </div>
-            ) : registros.length === 0 ? (
-                <div className="text-center py-4" style={{ color: 'var(--text-secondary)', fontSize: '0.875rem' }}>
-                    Todavía no hay registros guardados.
-                </div>
-            ) : (
-                registros.map(registro => (
-                    <div className="list-row" key={registro.fecha}>
-                        <span style={{ fontWeight: 600, fontSize: '0.875rem' }}>{formatDateEs(registro.fecha)}</span>
-                        <button
-                            type="button"
-                            className="btn btn-link p-0 fw-bold text-decoration-none"
-                            style={{ fontSize: '0.8125rem' }}
-                            onClick={() => onSelectRegistro(registro.fecha)}
-                        >
-                            Ver/Editar
-                        </button>
-                    </div>
-                ))
-            )}
+        <div className="border border-regla">
+            <table className="tabla">
+                <tbody>
+                    {loading ? (
+                        <tr><td className="vacio"><Spinner className="text-form" /></td></tr>
+                    ) : registros.length === 0 ? (
+                        <tr><td className="vacio">Todavía no hay hojas guardadas.</td></tr>
+                    ) : registros.map(registro => (
+                        <tr key={registro.fecha}>
+                            <td className="font-semibold">{formatDateEs(registro.fecha)}</td>
+                            <td className="w-[1%] text-right whitespace-nowrap">
+                                <Button variant="link" onClick={() => onSelectRegistro(registro.fecha)}>
+                                    Ver o editar
+                                </Button>
+                            </td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
         </div>
     );
 }

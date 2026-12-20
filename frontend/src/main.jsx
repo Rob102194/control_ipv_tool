@@ -1,16 +1,18 @@
-import 'bootstrap/dist/css/bootstrap.min.css';
-import 'bootstrap/dist/js/bootstrap.bundle.min.js';
 import ReactDOM from 'react-dom/client'
 import './index.css';
 import App from './App.jsx'
-import { ThemeProvider } from './contexts/ThemeContext.jsx';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { ToastProvider } from './contexts/ToastContext.jsx';
 import { ConfirmProvider } from './contexts/ConfirmContext.jsx';
 import { NegociosProvider } from './contexts/NegociosContext.jsx';
 import { RestoreLockProvider } from './contexts/RestoreLockContext.jsx';
 
+// Ya no hay tema oscuro: la app se usa en oficina, de día. Quien lo tuviera
+// activado vuelve al claro.
+try { localStorage.removeItem('theme'); } catch { /* sin localStorage */ }
+
 ReactDOM.createRoot(document.getElementById('root')).render(
-  <ThemeProvider>
+  <TooltipProvider delayDuration={300}>
     <ToastProvider>
       <ConfirmProvider>
         <NegociosProvider>
@@ -20,5 +22,5 @@ ReactDOM.createRoot(document.getElementById('root')).render(
         </NegociosProvider>
       </ConfirmProvider>
     </ToastProvider>
-  </ThemeProvider>
+  </TooltipProvider>
 )

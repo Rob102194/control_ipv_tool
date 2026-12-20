@@ -1,11 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Modal, Button, Form } from 'react-bootstrap';
-import { DownloadIcon, iconoDeArea } from '../../components/icons';
+import { FileDown } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Marca, Modal } from '@/components/app';
 
 const TIPOS_RESUMEN = [
-    { clave: 'faltantes', etiqueta: 'Faltante', badge: 'ipv-badge-neg' },
-    { clave: 'sobrantes', etiqueta: 'Sobrante', badge: 'ipv-badge-pos' },
-    { clave: 'mermas', etiqueta: 'Merma', badge: 'ipv-badge-warn' },
+    { clave: 'faltantes', etiqueta: 'Faltante', badge: 'faltante' },
+    { clave: 'sobrantes', etiqueta: 'Sobrante', badge: 'sobrante' },
+    { clave: 'mermas', etiqueta: 'Merma', badge: 'aviso' },
 ];
 
 // Vista previa del informe antes de exportarlo a PDF: muestra el resumen
@@ -104,77 +107,68 @@ function ReportePreviewModal({ show, onHide, reporteData, onExportar }) {
         const porArea = agruparPorArea(filas);
         if (porArea.size === 0) return null;
         return (
-            <div className="mb-4">
-                <h3 style={{ fontSize: '0.9375rem', fontWeight: 700, marginBottom: '10px' }}>{titulo}</h3>
-                {[...porArea.entries()].map(([areaNombre, items]) => {
-                    const AreaIcon = iconoDeArea(areaNombre);
-                    return (
-                        <div key={areaNombre} className="list-card mb-3">
-                            <div className="d-flex align-items-center gap-2 px-3 py-2 border-bottom" style={{ fontWeight: 600, fontSize: '0.875rem' }}>
-                                <AreaIcon size={15} /> {areaNombre}
-                            </div>
-                            {items.map(f => (
-                                <label key={f.key} className="list-row" style={{ cursor: 'pointer', gap: '10px' }}>
-                                    <span className="d-flex align-items-center gap-2" style={{ flex: 1 }}>
-                                        <Form.Check
-                                            type="checkbox"
-                                            checked={!excluidos.has(f.key)}
-                                            onChange={() => toggle(f.key)}
-                                            className="mb-0"
-                                        />
-                                        {f.etiqueta && <span className={`ipv-badge ${f.badge}`}>{f.etiqueta}</span>}
-                                        <span style={{ color: excluidos.has(f.key) ? 'var(--text-secondary)' : 'var(--text-main)', textDecoration: excluidos.has(f.key) ? 'line-through' : 'none' }}>
+            <section className="mb-6 last:mb-0">
+                <h3 className="mb-2.5 text-[15px] font-bold">{titulo}</h3>
+                <div className="flex flex-col gap-3">
+                    {[...porArea.entries()].map(([areaNombre, items]) => (
+                        <div key={areaNombre} className="border border-regla">
+                            <div className="etiqueta border-b border-regla bg-form-suave px-3.5 py-2">{areaNombre}</div>
+                            {items.map(f => {
+                                const excluida = excluidos.has(f.key);
+                                return (
+                                    <label
+                                        key={f.key}
+                                        className="flex min-h-9 cursor-pointer items-center gap-3 border-b border-regla-fina px-3.5 py-1.5 last:border-b-0 hover:bg-form-suave/60"
+                                    >
+                                        <Checkbox checked={!excluida} onCheckedChange={() => toggle(f.key)} />
+                                        {f.etiqueta && <Marca tipo={f.badge}>{f.etiqueta}</Marca>}
+                                        <span className={cn('min-w-0 flex-1', excluida && 'text-tinta-2 line-through')}>
                                             {f.texto}
                                         </span>
-                                    </span>
-                                </label>
-                            ))}
+                                    </label>
+                                );
+                            })}
                         </div>
-                    );
-                })}
-            </div>
+                    ))}
+                </div>
+            </section>
         );
     };
 
     return (
-        <Modal show={show} onHide={onHide} size="lg" centered scrollable>
-            <Modal.Header closeButton>
-                <Modal.Title>Vista previa del informe</Modal.Title>
-            </Modal.Header>
-            <Modal.Body>
-                {totalFilas === 0 ? (
-                    <p style={{ color: 'var(--text-secondary)' }}>
-                        No hay diferencias, mermas ni notas que revisar: el informe solo tendrá las tablas con los
-                        valores por área.
-                    </p>
-                ) : (
-                    <>
-                        <div className="d-flex align-items-center justify-content-between mb-3">
-                            <p className="mb-0" style={{ color: 'var(--text-secondary)', fontSize: '0.875rem' }}>
-                                Destilda lo que no quieras incluir en el PDF. Las tablas por área se exportan siempre
-                                completas.
-                            </p>
-                            <div className="d-flex gap-2 flex-shrink-0">
-                                <Button variant="outline-secondary" size="sm" onClick={() => marcarTodo(true)}>Marcar todo</Button>
-                                <Button variant="outline-secondary" size="sm" onClick={() => marcarTodo(false)}>Desmarcar todo</Button>
-                            </div>
-                        </div>
-                        {renderGrupo('Resumen por área', filasResumen)}
-                        {renderGrupo('Notas y comentarios', filasNotas)}
-                    </>
-                )}
-            </Modal.Body>
-            <Modal.Footer>
-                {totalExcluidas > 0 && (
-                    <span className="me-auto" style={{ fontSize: '0.8125rem', color: 'var(--text-secondary)' }}>
-                        {totalExcluidas} de {totalFilas} excluidas
-                    </span>
-                )}
-                <Button variant="outline-secondary" onClick={onHide}>Cancelar</Button>
-                <Button variant="primary" className="d-inline-flex align-items-center gap-2" onClick={handleExportar}>
-                    <DownloadIcon size={15} /> Generar PDF
-                </Button>
-            </Modal.Footer>
+        <Modal
+            abierto={show}
+            onCerrar={onHide}
+            titulo="Vista previa del informe"
+            descripcion={totalFilas > 0 ? 'Desmarca lo que no quieras incluir en el PDF. Las tablas por área se exportan siempre completas.' : undefined}
+            ancho="lg"
+            pie={(
+                <>
+                    {totalExcluidas > 0 && (
+                        <span className="self-center text-[13px] text-tinta-2 sm:mr-auto">
+                            {totalExcluidas} de {totalFilas} excluidas
+                        </span>
+                    )}
+                    <Button variant="secondary" onClick={onHide}>Cancelar</Button>
+                    <Button onClick={handleExportar}><FileDown /> Generar PDF</Button>
+                </>
+            )}
+        >
+            {totalFilas === 0 ? (
+                <p className="text-tinta-2">
+                    No hay diferencias, mermas ni notas que revisar: el informe solo tendrá las tablas con los
+                    valores por área.
+                </p>
+            ) : (
+                <>
+                    <div className="mb-4 flex gap-2">
+                        <Button variant="secondary" size="sm" onClick={() => marcarTodo(true)}>Marcar todo</Button>
+                        <Button variant="secondary" size="sm" onClick={() => marcarTodo(false)}>Desmarcar todo</Button>
+                    </div>
+                    {renderGrupo('Resumen por área', filasResumen)}
+                    {renderGrupo('Notas y comentarios', filasNotas)}
+                </>
+            )}
         </Modal>
     );
 }

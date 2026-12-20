@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { Form, Button, OverlayTrigger, Tooltip } from 'react-bootstrap';
+import { MessageSquare, MessageSquareText } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import CommentModal from './CommentModal';
-import { MessageCircleIcon } from '../../components/icons';
 
 // Evalúa expresiones aritméticas simples (+ - * / y paréntesis) sin usar
 // eval(): evita ejecutar JS arbitrario y el bug de los literales octales
@@ -61,18 +62,27 @@ function evaluarExpresion(expr) {
 function EditableCell({ value, onChange, onCommentChange, comment, label }) {
     const [inputValue, setInputValue] = useState(value);
     const [showCommentModal, setShowCommentModal] = useState(false);
+    const [enfocada, setEnfocada] = useState(false);
+
+    // Fuera de edición, la cifra se muestra con tres decimales, como las
+    // columnas calculadas; el valor guardado no cambia.
+    const mostrado = enfocada || inputValue === '' || isNaN(Number(inputValue))
+        ? inputValue
+        : Number(inputValue).toFixed(3);
 
     useEffect(() => {
         setInputValue(value);
     }, [value]);
 
     const handleFocus = (e) => {
+        setEnfocada(true);
         if (parseFloat(e.target.value) === 0) {
             setInputValue('');
         }
     };
 
     const handleBlur = (e) => {
+        setEnfocada(false);
         if (e.target.value === '') {
             setInputValue(0);
             onChange(0);
@@ -108,58 +118,49 @@ function EditableCell({ value, onChange, onCommentChange, comment, label }) {
         onCommentChange('');
     };
 
-    const renderTooltip = (props) => (
-        <Tooltip id="comment-tooltip" {...props}>
-            {comment}
-        </Tooltip>
+    const input = (
+        <input
+            type="text"
+            inputMode="decimal"
+            className="celda-input"
+            value={mostrado}
+            onFocus={handleFocus}
+            onBlur={handleBlur}
+            onChange={handleChange}
+            onKeyDown={handleKeyDown}
+            aria-label={label}
+        />
     );
 
     return (
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '6px' }}>
+        <div className="flex items-center justify-end gap-1">
             {comment ? (
-                <OverlayTrigger
-                    placement="top"
-                    overlay={renderTooltip}
-                >
-                    <Form.Control
-                        type="text"
-                        className="ipv-cell-input"
-                        value={inputValue}
-                        onFocus={handleFocus}
-                        onBlur={handleBlur}
-                        onChange={handleChange}
-                        onKeyDown={handleKeyDown}
-                        min="0"
-                        aria-label={label}
-                    />
-                </OverlayTrigger>
-            ) : (
-                <Form.Control
-                    type="text"
-                    className="ipv-cell-input"
-                    value={inputValue}
-                    onFocus={handleFocus}
-                    onBlur={handleBlur}
-                    onChange={handleChange}
-                    onKeyDown={handleKeyDown}
-                    min="0"
-                    aria-label={label}
-                />
-            )}
-            <Button
-                variant="link"
-                className={`ipv-comment-btn${comment ? ' has-comment' : ''}`}
+                <Tooltip>
+                    <TooltipTrigger asChild>{input}</TooltipTrigger>
+                    <TooltipContent side="top" className="max-w-[280px]">{comment}</TooltipContent>
+                </Tooltip>
+            ) : input}
+            <button
+                type="button"
+                className={cn(
+                    'inline-flex size-6 shrink-0 items-center justify-center',
+                    comment
+                        ? 'bg-form text-white hover:bg-form-hover'
+                        : 'text-form-media hover:bg-form-suave hover:text-form'
+                )}
                 onClick={() => setShowCommentModal(true)}
                 aria-label={comment ? `Editar comentario de ${label}` : `Agregar comentario a ${label}`}
+                title={comment ? 'Editar comentario' : 'Agregar comentario'}
             >
-                <MessageCircleIcon size={13} />
-            </Button>
+                {comment ? <MessageSquareText className="size-3.5" /> : <MessageSquare className="size-3.5" />}
+            </button>
             <CommentModal
                 show={showCommentModal}
                 onHide={() => setShowCommentModal(false)}
                 onSave={handleSaveComment}
                 onDelete={handleDeleteComment}
                 comment={comment}
+                label={label}
             />
         </div>
     );

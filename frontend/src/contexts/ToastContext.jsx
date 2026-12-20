@@ -1,13 +1,18 @@
 import React, { createContext, useCallback, useContext, useRef, useState } from 'react';
-import { CheckIcon, XCircleIcon, AlertTriangleIcon } from '../components/icons';
+import { CircleCheck, OctagonX, AlertTriangle, X } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
 // Reemplaza alert(): los diálogos nativos del navegador/webview se ven
 // distinto en cada plataforma (Windows/macOS/Linux, escritorio vs web), lo
-// que rompe la identidad visual de una app multiplataforma. Este toast
-// siempre se ve igual, con el tema claro/oscuro de la app.
+// que rompe la identidad visual de una app multiplataforma. Este aviso
+// siempre se ve igual.
 const ToastContext = createContext(null);
 
-const ICONS = { success: CheckIcon, danger: XCircleIcon, warning: AlertTriangleIcon };
+const TIPOS = {
+    success: { icono: CircleCheck, clases: 'border-form [&_.toast-icono]:text-form' },
+    danger: { icono: OctagonX, clases: 'border-faltante [&_.toast-icono]:text-faltante' },
+    warning: { icono: AlertTriangle, clases: 'border-aviso [&_.toast-icono]:text-aviso' },
+};
 const DURATION_MS = 4500;
 
 export function ToastProvider({ children }) {
@@ -33,15 +38,24 @@ export function ToastProvider({ children }) {
     return (
         <ToastContext.Provider value={showToast}>
             {children}
-            <div className="app-toast-stack">
+            <div className="fixed top-16 right-5 z-[2000] flex w-[min(380px,calc(100vw-32px))] flex-col gap-2" aria-live="polite">
                 {toasts.map(t => {
-                    const Icon = ICONS[t.variant] || CheckIcon;
+                    const { icono: Icono, clases } = TIPOS[t.variant] || TIPOS.success;
                     return (
-                        <div key={t.id} className={`app-toast app-toast-${t.variant}`} role="status">
-                            <Icon size={17} />
-                            <span>{t.message}</span>
-                            <button type="button" className="app-toast-close" onClick={() => dismiss(t.id)} aria-label="Cerrar notificación">
-                                &times;
+                        <div
+                            key={t.id}
+                            role="status"
+                            className={cn('flex items-start gap-3 border-2 bg-hoja px-4 py-3 text-tinta animate-in fade-in-0 slide-in-from-top-1 duration-200', clases)}
+                        >
+                            <Icono className="toast-icono mt-px size-[18px] shrink-0" aria-hidden="true" />
+                            <span className="min-w-0 flex-1">{t.message}</span>
+                            <button
+                                type="button"
+                                className="-mr-1 inline-flex size-6 shrink-0 items-center justify-center text-tinta-2 hover:text-tinta"
+                                onClick={() => dismiss(t.id)}
+                                aria-label="Cerrar notificación"
+                            >
+                                <X className="size-4" />
                             </button>
                         </div>
                     );

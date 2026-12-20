@@ -188,7 +188,7 @@ export const useIPV = () => {
             });
 
             await ipvApi.guardar(dataToSave);
-            showToast('¡Registro de inventario guardado con éxito!');
+            showToast('Hoja guardada.');
             return true;
         } catch (err) {
             setError('Error al guardar el registro.');
@@ -288,6 +288,7 @@ export const useIPV = () => {
         handleGuardar,
         handleItemChange,
         handleCommentChange,
-        buildReportData
+        buildReportData,
+        productos
     };
 };

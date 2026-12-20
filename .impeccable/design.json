@@ -1,0 +1,459 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-20T22:42:25.837827+00:00",
+  "title": "Design System: Control IPV",
+  "extensions": {
+    "colorMeta": {
+      "papel": {
+        "role": "neutral",
+        "displayName": "Papel",
+        "canonical": "#f4f5f1",
+        "tonalRamp": [
+          "#282a23",
+          "#434738",
+          "#5f654d",
+          "#848e66",
+          "#a0a88a",
+          "#bcc0af",
+          "#d8dad2",
+          "#f3f3f1"
+        ]
+      },
+      "hoja": {
+        "role": "neutral",
+        "displayName": "Hoja",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#262626",
+          "#404040",
+          "#595959",
+          "#7a7a7a",
+          "#999999",
+          "#b8b8b8",
+          "#d6d6d6",
+          "#f2f2f2"
+        ]
+      },
+      "tinta-form": {
+        "role": "primary",
+        "displayName": "Verde Petróleo de Formulario",
+        "canonical": "#1e5b53",
+        "tonalRamp": [
+          "#1b312f",
+          "#295650",
+          "#347e74",
+          "#3eb7a7",
+          "#6cc6ba",
+          "#9dd2cb",
+          "#cae2df",
+          "#eff5f4"
+        ]
+      },
+      "tinta-form-hover": {
+        "role": "primary",
+        "displayName": "Verde Petróleo Hondo",
+        "canonical": "#174841",
+        "tonalRamp": [
+          "#1b322e",
+          "#295750",
+          "#347f74",
+          "#3db8a6",
+          "#6bc7ba",
+          "#9cd3cb",
+          "#cae3df",
+          "#eff5f4"
+        ]
+      },
+      "tinta-form-suave": {
+        "role": "primary",
+        "displayName": "Verde Velado",
+        "canonical": "#eef3f1",
+        "tonalRamp": [
+          "#222a27",
+          "#384741",
+          "#4d665c",
+          "#668f7f",
+          "#8aa89c",
+          "#afc1b9",
+          "#d2dad7",
+          "#f1f3f2"
+        ]
+      },
+      "tinta-form-media": {
+        "role": "primary",
+        "displayName": "Verde Gris de Numeración",
+        "canonical": "#5f7a75",
+        "tonalRamp": [
+          "#232928",
+          "#3a4543",
+          "#50625f",
+          "#6c8984",
+          "#8ea4a0",
+          "#b1bebc",
+          "#d3d9d8",
+          "#f2f3f3"
+        ]
+      },
+      "regla": {
+        "role": "neutral",
+        "displayName": "Regla",
+        "canonical": "#cfdad7",
+        "tonalRamp": [
+          "#232928",
+          "#3a4642",
+          "#50635e",
+          "#6b8a81",
+          "#8da59e",
+          "#b1bebb",
+          "#d3d9d8",
+          "#f1f3f3"
+        ]
+      },
+      "regla-fina": {
+        "role": "neutral",
+        "displayName": "Regla Fina",
+        "canonical": "#e2e8e6",
+        "tonalRamp": [
+          "#242927",
+          "#3b4541",
+          "#51625c",
+          "#6d887f",
+          "#8fa39c",
+          "#b2beba",
+          "#d3d9d7",
+          "#f2f3f2"
+        ]
+      },
+      "caja": {
+        "role": "neutral",
+        "displayName": "Caja",
+        "canonical": "#b8c7c3",
+        "tonalRamp": [
+          "#242927",
+          "#3a4542",
+          "#51625d",
+          "#6c8981",
+          "#8ea49e",
+          "#b1beba",
+          "#d3d9d8",
+          "#f2f3f3"
+        ]
+      },
+      "tinta": {
+        "role": "neutral",
+        "displayName": "Tinta",
+        "canonical": "#14171a",
+        "tonalRamp": [
+          "#232629",
+          "#3a4046",
+          "#505963",
+          "#6b7a8a",
+          "#8d99a5",
+          "#b1b8be",
+          "#d3d6d9",
+          "#f1f2f3"
+        ]
+      },
+      "tinta-2": {
+        "role": "neutral",
+        "displayName": "Tinta Secundaria",
+        "canonical": "#3e4a48",
+        "tonalRamp": [
+          "#242828",
+          "#3c4442",
+          "#53605e",
+          "#708581",
+          "#91a19e",
+          "#b3bcbb",
+          "#d4d8d8",
+          "#f2f3f3"
+        ]
+      },
+      "faltante": {
+        "role": "secondary",
+        "displayName": "Rojo Faltante",
+        "canonical": "#c8102e",
+        "tonalRamp": [
+          "#39131a",
+          "#661a26",
+          "#981b2f",
+          "#e01536",
+          "#e54d65",
+          "#e48b99",
+          "#ebc2c8",
+          "#f7edef"
+        ]
+      },
+      "faltante-suave": {
+        "role": "secondary",
+        "displayName": "Rojo Faltante Suave",
+        "canonical": "#fbe9ec",
+        "tonalRamp": [
+          "#36171c",
+          "#5f212b",
+          "#8c2737",
+          "#cd2843",
+          "#d75b70",
+          "#dc939f",
+          "#e7c5cb",
+          "#f6eef0"
+        ]
+      },
+      "sobrante": {
+        "role": "secondary",
+        "displayName": "Azul Sobrante",
+        "canonical": "#2251a3",
+        "tonalRamp": [
+          "#182235",
+          "#23385d",
+          "#294c89",
+          "#2c65c9",
+          "#5e89d4",
+          "#95aeda",
+          "#c6d2e6",
+          "#eef1f6"
+        ]
+      },
+      "sobrante-suave": {
+        "role": "secondary",
+        "displayName": "Azul Sobrante Suave",
+        "canonical": "#e8eef8",
+        "tonalRamp": [
+          "#1a2332",
+          "#283a58",
+          "#324f80",
+          "#3b6aba",
+          "#698dc9",
+          "#9cb1d4",
+          "#c9d3e3",
+          "#eff1f5"
+        ]
+      },
+      "aviso": {
+        "role": "tertiary",
+        "displayName": "Ámbar de Aviso",
+        "canonical": "#8a5300",
+        "tonalRamp": [
+          "#3c2b10",
+          "#6c4913",
+          "#a26810",
+          "#f29303",
+          "#f3ab3f",
+          "#ecc283",
+          "#eedbbe",
+          "#f8f3ec"
+        ]
+      },
+      "aviso-suave": {
+        "role": "tertiary",
+        "displayName": "Ámbar de Aviso Suave",
+        "canonical": "#fbf1df",
+        "tonalRamp": [
+          "#382b15",
+          "#624a1d",
+          "#926a20",
+          "#d7951d",
+          "#dfad53",
+          "#e0c38f",
+          "#e9dcc3",
+          "#f7f4ee"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "Título de pantalla",
+        "purpose": "Encabezado de página (26px); 24px en la hoja IPV."
+      },
+      "title": {
+        "displayName": "Título de diálogo",
+        "purpose": "Cabecera de diálogos."
+      },
+      "body": {
+        "displayName": "Cuerpo y cifras",
+        "purpose": "Texto general y todas las cifras de tabla, tabulares a 14px."
+      },
+      "label": {
+        "displayName": "Etiqueta impresa",
+        "purpose": "Etiquetas de campo, cajetín y cabeceras de tabla, estrechas y en mayúsculas."
+      },
+      "sello": {
+        "displayName": "Sello",
+        "purpose": "Estado de la hoja dentro del recuadro de 2px."
+      }
+    },
+    "shadows": [
+      {
+        "name": "regla-columna-fija",
+        "value": "1px 0 0 var(--regla)",
+        "purpose": "Regla que separa la columna Ingrediente fija; no es elevación."
+      },
+      {
+        "name": "subrayado-seccion",
+        "value": "inset 0 -3px 0 #fff",
+        "purpose": "Marca de la sección activa en la barra superior."
+      },
+      {
+        "name": "foco-campo",
+        "value": "inset 0 0 0 1px var(--tinta-form)",
+        "purpose": "Doble borde de foco en campos y celdas."
+      }
+    ],
+    "motion": [
+      {
+        "name": "estado",
+        "value": "150ms (Tailwind ease por defecto)",
+        "purpose": "Cambios de color de botones."
+      },
+      {
+        "name": "dialogo",
+        "value": "200ms fade + zoom 95%",
+        "purpose": "Apertura y cierre de diálogos (tw-animate-css)."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "0.01ms",
+        "purpose": "Con prefers-reduced-motion se anulan animaciones y transiciones."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Botón principal",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Acción principal de la pantalla (Guardar hoja).",
+      "html": "<button class=\"ds-btn-primary\">Guardar hoja</button>",
+      "css": ".ds-btn-primary{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 16px;border:1px solid;border-radius:1px;font-size:14px;font-weight:600;cursor:pointer;transition:background-color .15s,border-color .15s,color .15s;font-family:'Archivo Variable',system-ui,'Segoe UI',sans-serif;background:#1e5b53;border-color:#1e5b53;color:#fff}.ds-btn-primary:hover{background:#174841;border-color:#174841}.ds-btn-primary:focus-visible{outline:2px solid #1e5b53;outline-offset:1px}"
+    },
+    {
+      "name": "Botón impreso",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "Acción secundaria habitual (Exportar PDF).",
+      "html": "<button class=\"ds-btn-outline\">Exportar PDF</button>",
+      "css": ".ds-btn-outline{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 16px;border:1px solid;border-radius:1px;font-size:14px;font-weight:600;cursor:pointer;transition:background-color .15s,border-color .15s,color .15s;font-family:'Archivo Variable',system-ui,'Segoe UI',sans-serif;background:#fff;border-color:#1e5b53;color:#1e5b53}.ds-btn-outline:hover{background:#eef3f1}.ds-btn-outline:focus-visible{outline:2px solid #1e5b53;outline-offset:1px}"
+    },
+    {
+      "name": "Botón neutro",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Acción terciaria con regla neutra.",
+      "html": "<button class=\"ds-btn-secondary\">Más acciones</button>",
+      "css": ".ds-btn-secondary{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 16px;border:1px solid;border-radius:1px;font-size:14px;font-weight:600;cursor:pointer;transition:background-color .15s,border-color .15s,color .15s;font-family:'Archivo Variable',system-ui,'Segoe UI',sans-serif;background:#fff;border-color:#cfdad7;color:#14171a}.ds-btn-secondary:hover{border-color:#b8c7c3;background:#eef3f1}.ds-btn-secondary:focus-visible{outline:2px solid #1e5b53;outline-offset:1px}"
+    },
+    {
+      "name": "Campo con etiqueta",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Etiqueta impresa encima del campo y ayuda debajo.",
+      "html": "<label class=\"ds-campo\"><span class=\"ds-etiqueta\">Nombre del producto</span><input class=\"ds-input\" placeholder=\"Ej. Agua mineral\"><span class=\"ds-ayuda\">Como aparece en el reporte.</span></label>",
+      "css": ".ds-campo{display:flex;flex-direction:column;gap:6px;font-family:'Archivo Variable',system-ui,'Segoe UI',sans-serif;}.ds-etiqueta{font-stretch:75%;font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#1e5b53}.ds-input{height:36px;padding:4px 12px;border:1px solid #b8c7c3;border-radius:1px;background:#fff;color:#14171a;font:inherit;font-size:14px;outline:none}.ds-input:hover{border-color:#5f7a75}.ds-input:focus-visible{border-color:#1e5b53;box-shadow:inset 0 0 0 1px #1e5b53}.ds-ayuda{font-size:13px;color:#3e4a48}"
+    },
+    {
+      "name": "Barra superior",
+      "kind": "nav",
+      "refersTo": "barra-superior",
+      "description": "Barra verde de 52px con secciones; la activa subrayada en blanco.",
+      "html": "<nav class=\"ds-barra\"><span class=\"ds-marca\">Control IPV</span><a class=\"ds-sec ds-activa\" href=\"#\">Control IPV</a><a class=\"ds-sec\" href=\"#\">Productos</a><a class=\"ds-sec\" href=\"#\">Recetas</a></nav>",
+      "css": ".ds-barra{display:flex;align-items:stretch;gap:4px;height:52px;padding:0 24px;background:#1e5b53;color:#fff;font-family:'Archivo Variable',system-ui,'Segoe UI',sans-serif;}.ds-marca{display:flex;align-items:center;margin-right:16px;font-size:15px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;font-stretch:80%}.ds-sec{display:inline-flex;align-items:center;padding:0 14px;font-size:14px;color:rgba(255,255,255,.8);text-decoration:none}.ds-sec:hover{color:#fff}.ds-sec:focus-visible{outline:2px solid #fff;outline-offset:-2px}.ds-activa{font-weight:600;color:#fff;box-shadow:inset 0 -3px 0 #fff}"
+    },
+    {
+      "name": "Marca de estado",
+      "kind": "chip",
+      "refersTo": "marca",
+      "description": "Rectángulo con regla de 1px en la tinta del estado.",
+      "html": "<span class=\"ds-marca-e\">Neutro</span> <span class=\"ds-marca-e ds-falt\">Faltante</span> <span class=\"ds-marca-e ds-sobr\">Sobrante</span>",
+      "css": ".ds-marca-e{display:inline-flex;align-items:center;height:24px;padding:0 8px;border:1px solid #cfdad7;background:#fff;color:#3e4a48;font-size:12.5px;font-weight:600;font-family:'Archivo Variable',system-ui,'Segoe UI',sans-serif;}.ds-falt{border-color:#c8102e;color:#c8102e}.ds-sobr{border-color:#2251a3;color:#2251a3}"
+    },
+    {
+      "name": "Sello de estado",
+      "kind": "custom",
+      "description": "Estado de la hoja en el cajetín.",
+      "html": "<span class=\"ds-sello\">Sin cambios</span> <span class=\"ds-sello ds-sello-aviso\">Sin guardar</span>",
+      "css": ".ds-sello{display:inline-flex;align-items:center;padding:2px 7px;border:2px solid currentColor;color:#1e5b53;font-stretch:80%;font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;font-family:'Archivo Variable',system-ui,'Segoe UI',sans-serif;}.ds-sello-aviso{color:#8a5300}"
+    },
+    {
+      "name": "Hoja IPV",
+      "kind": "card",
+      "refersTo": "tabla-renglon",
+      "description": "Tabla firma: columnas numeradas, fórmulas en cabecera, celdas calculadas en verde velado y diferencia en rojo/azul.",
+      "html": "<table class=\"ds-ipv\"><thead><tr><th class=\"ds-l\"><span class=\"ds-n\">&nbsp;</span>Ingrediente</th><th><span class=\"ds-n\">(1)</span>Inicio</th><th><span class=\"ds-n\">(3)</span>Consumo<span class=\"ds-f\">ventas × receta</span></th><th><span class=\"ds-n\">(6)</span>Final físico</th><th><span class=\"ds-n\">(8)</span>Diferencia<span class=\"ds-f\">6−7</span></th></tr></thead><tbody><tr><td class=\"ds-l ds-ing\">AGUA MINERAL <span class=\"ds-u\">unidades</span></td><td><input class=\"ds-celda\" value=\"28.000\"></td><td class=\"ds-calc\">38.000</td><td><input class=\"ds-celda\" value=\"38.000\"></td><td class=\"ds-pos\">13.000</td></tr><tr><td class=\"ds-l ds-ing\">REFRESCO <span class=\"ds-u\">unidades</span></td><td><input class=\"ds-celda\" value=\"51.000\"></td><td class=\"ds-calc\">15.000</td><td><input class=\"ds-celda\" value=\"35.000\"></td><td class=\"ds-neg\">−1.000</td></tr></tbody></table>",
+      "css": ".ds-ipv{border-collapse:collapse;background:#fff;border:1px solid #1e5b53;font-size:14px;font-variant-numeric:tabular-nums;color:#14171a;font-family:'Archivo Variable',system-ui,'Segoe UI',sans-serif;}.ds-ipv th{padding:7px 12px;background:#eef3f1;border-bottom:1px solid #1e5b53;text-align:right;vertical-align:bottom;font-stretch:75%;font-size:11.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#1e5b53;line-height:1.25}.ds-n{display:block;color:#5f7a75}.ds-f{display:block;font-stretch:90%;font-weight:600;text-transform:none;color:#14171a}.ds-ipv td{height:36px;padding:0 12px;border-bottom:1px solid #e2e8e6;text-align:right}.ds-ipv tr:hover td{background:rgba(30,91,83,.04)}.ds-l{text-align:left!important}.ds-ing{font-weight:600}.ds-u{margin-left:6px;font-size:12px;font-weight:500;color:#5f7a75}.ds-calc{background:#eef3f1}.ds-pos{color:#2251a3;font-weight:700}.ds-neg{color:#c8102e;font-weight:700}.ds-celda{width:92px;height:28px;padding:0 8px;text-align:right;font:inherit;border:1px solid #b8c7c3;border-radius:1px;background:#fff}.ds-celda:hover{border-color:#5f7a75}.ds-celda:focus{outline:none;border-color:#1e5b53;box-shadow:inset 0 0 0 1px #1e5b53}"
+    }
+  ],
+  "narrative": {
+    "northStar": "El Formulario Normalizado",
+    "overview": "La aplicación se lee como un formulario administrativo bien impreso, del tipo DIN/ISO: papel ligeramente gris, hojas blancas con borde de tinta, reglas de 1px que separan campos y renglones, y etiquetas impresas en versalitas estrechas. Hay dos tintas, como en un impreso rellenado a mano: la **tinta de formulario** (verde petróleo) para todo lo que viene impreso (barra superior, bordes de hoja, cabeceras de tabla, etiquetas, botones principales) y la **tinta negra** para los datos que escribe o calcula la persona.\n\nLa hoja IPV es la pieza que manda. Sus columnas llevan el número del modelo, de (1) a (8), y las calculadas muestran su fórmula en la cabecera (1+2−3−4−5, 6−7), para que de cada cifra se vea de dónde sale. Las celdas calculadas se distinguen por un fondo verde muy suave, no por otro tipo de letra. La diferencia usa el único par de colores con significado: rojo para faltante, azul para sobrante.\n\nLa densidad es alta y deliberada: un solo renglón de 36px en todas las tablas, cifras tabulares a un tamaño, cuerpo de 14px. El sistema es plano: sin sombras de elevación, sin degradados, radios casi nulos. Solo tema claro; el modo oscuro se retiró a propósito.",
+    "keyCharacteristics": [
+      "Dos tintas: verde petróleo para la estructura impresa, negro para los datos.",
+      "Reglas de 1px y color plano; ninguna superficie flota.",
+      "Archivo variable: versión estrecha (wdth 75 %) en mayúsculas para etiquetas, anchura normal para datos.",
+      "Cifras tabulares en toda la app (`font-variant-numeric: tabular-nums` en `body`).",
+      "Renglón único de 36px en todas las tablas; columnas numéricas alineadas a la derecha.",
+      "Rojo y azul reservados para faltante y sobrante."
+    ],
+    "rules": [
+      {
+        "name": "The Two Inks Rule",
+        "body": "Lo impreso va en verde petróleo; lo que escribe o calcula la persona va en negro. Un dato nunca se pinta en la tinta del formulario, y una etiqueta nunca en negro.",
+        "section": "colors"
+      },
+      {
+        "name": "The Meaningful Red Rule",
+        "body": "El rojo significa faltante (o error/borrado confirmado) y el azul significa sobrante. No se usan como acento decorativo. El botón de quitar en renglones es neutro en reposo y solo se pone rojo al pasar el ratón.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Size Per Table Rule",
+        "body": "Todas las cifras de una tabla van al mismo tamaño (14px) y tabulares. La jerarquía dentro de la tabla se hace con peso (700 en la diferencia, 600 en el ingrediente) y con fondo, nunca con tamaño.",
+        "section": "typography"
+      },
+      {
+        "name": "The Printed Label Rule",
+        "body": "Las etiquetas de formulario son estrechas, en mayúsculas y en tinta verde. Se usan para nombrar campos y columnas, no como antetítulo encima de un encabezado.",
+        "section": "typography"
+      },
+      {
+        "name": "The Fixed Column Order Rule",
+        "body": "El orden de columnas de la hoja IPV es el del modelo oficial: Rgl., Ingrediente, (1) Inicio, (2) Entradas, (3) Consumo, (4) Merma, (5) Otras salidas, (6) Final físico, (7) Final consumo, (8) Diferencia. Ningún rediseño lo cambia.",
+        "section": "layout"
+      },
+      {
+        "name": "The Ruled Not Raised Rule",
+        "body": "La profundidad se expresa con reglas y fondos planos (papel, hoja, verde velado). Si una pieza parece necesitar sombra, necesita un borde.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** dibujar la estructura con reglas de 1px: tinta de formulario para el contorno de la hoja y la base de las cabeceras, regla fina entre renglones.",
+      "**Do** mantener el renglón de 36px y las cifras tabulares a 14px en cualquier tabla nueva, alineadas a la derecha.",
+      "**Do** numerar las columnas del modelo y escribir la fórmula en las calculadas, y darles el fondo verde velado.",
+      "**Do** usar el `<select>` nativo y etiquetas explícitas encima de cada campo; los usuarios son poco técnicos.",
+      "**Do** reservar el rojo para faltante y errores y el azul para sobrante.",
+      "**Do** pasar las tablas de listas a fichas apiladas por debajo de 640px, conservando la hoja IPV como tabla desplazable."
+    ],
+    "donts": [
+      "**Don't** añadir sombras de elevación, degradados ni tema oscuro.",
+      "**Don't** redondear más de 4px ni usar píldoras.",
+      "**Don't** cambiar el orden de columnas de la hoja IPV ni reducir su densidad.",
+      "**Don't** usar varios tamaños de cifra dentro de una tabla ni pintar datos en la tinta del formulario.",
+      "**Don't** poner la etiqueta estrecha en mayúsculas como antetítulo encima de un encabezado; es para nombrar campos y columnas.",
+      "**Don't** poner en rojo una acción de quitar en reposo."
+    ]
+  }
+}

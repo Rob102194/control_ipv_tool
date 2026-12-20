@@ -1,8 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { Button, Container, Alert, Spinner, Form, Modal } from 'react-bootstrap';
 import { useNavigate, useParams, Link } from 'react-router-dom';
-import { Typeahead } from 'react-bootstrap-typeahead';
-import 'react-bootstrap-typeahead/css/Typeahead.css';
+import { Check, PackagePlus, Plus, Trash2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
+import { Aviso, BotonAccion, Campo, Cargando, Combobox, Encabezado, Modal, Pagina, Selector } from '@/components/app';
 import { Formik } from 'formik';
 import * as Yup from 'yup';
 // Importaciones de la API
@@ -10,7 +13,6 @@ import recetaApi from '../../api/recetaApi';
 import * as productoApi from '../../api/productoApi';
 import areaApi from '../../api/areaApi';
 import ProductoForm from '../productos/ProductoForm';
-import { PlusIcon, BoxIcon, TrashIcon, CheckIcon } from '../../components/icons';
 
 // Esquema de validación con Yup para el formulario de recetas
 const recetaSchema = Yup.object().shape({
@@ -114,26 +116,19 @@ const RecetaForm = () => {
     }
   };
 
-  // Muestra un spinner mientras se cargan los datos iniciales
-  if (loading) {
-    return (
-      <Container className="mt-5 text-center">
-        <Spinner animation="border" role="status">
-          <span className="visually-hidden">Cargando...</span>
-        </Spinner>
-      </Container>
-    );
-  }
+  if (loading) return <Cargando />;
 
-  // Renderizado del formulario con Formik
+  const errorDe = (touched, errors, index, campo) =>
+    touched.ingredientes?.[index]?.[campo] && errors.ingredientes?.[index]?.[campo];
+
   return (
-    <Container className="mt-4" style={{ maxWidth: '840px' }}>
-      <div style={{ fontSize: '0.75rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-secondary)', marginBottom: '6px' }}>
-        <Link to="/recetas" style={{ color: 'inherit' }}>Recetas</Link> / {id ? 'Editar' : 'Nueva'}
-      </div>
-      <h1 style={{ fontSize: '1.5rem', fontWeight: 700, marginBottom: '24px' }}>{id ? `Editar Receta: ${initialValues.nombre}` : 'Nueva Receta'}</h1>
+    <Pagina ancho="max-w-[900px]">
+      <Encabezado
+        titulo={id ? `Editar receta: ${initialValues.nombre}` : 'Nueva receta'}
+        migas={<><Link to="/recetas" className="hover:text-form hover:underline">Recetas</Link> / {id ? 'Editar' : 'Nueva'}</>}
+      />
 
-      {error && <Alert variant="danger" className="mb-4">{error}</Alert>}
+      {error && <Aviso>{error}</Aviso>}
 
       <Formik
         initialValues={initialValues}
@@ -142,193 +137,148 @@ const RecetaForm = () => {
         enableReinitialize // Permite que el formulario se reinicialice si `initialValues` cambia
       >
         {({ values, errors, touched, handleChange, handleSubmit, setFieldValue }) => (
-          <Form onSubmit={handleSubmit}>
-            <div className="card mb-4">
-              <div className="d-flex gap-4 flex-wrap align-items-end">
-                {/* Campo Nombre */}
-                <Form.Group style={{ flex: 1, minWidth: '260px' }}>
-                  <Form.Label className="fw-semibold">Nombre</Form.Label>
-                  <Form.Control
-                    type="text"
-                    name="nombre"
-                    value={values.nombre}
-                    onChange={handleChange}
-                    isInvalid={touched.nombre && !!errors.nombre}
-                  />
-                  <Form.Control.Feedback type="invalid">
-                    {errors.nombre}
-                  </Form.Control.Feedback>
-                </Form.Group>
-
-                {/* Campo Activa */}
-                <Form.Check
-                  type="switch"
+          <form onSubmit={handleSubmit} noValidate>
+            <div className="hoja mb-6 flex flex-wrap items-end gap-6 px-6 py-5">
+              <Campo etiqueta="Nombre" error={touched.nombre && errors.nombre} className="min-w-[260px] flex-1">
+                {({ id: campoId, invalid }) => (
+                  <Input id={campoId} type="text" name="nombre" value={values.nombre} onChange={handleChange} aria-invalid={invalid || undefined} />
+                )}
+              </Campo>
+              <div className="flex h-9 items-center gap-2.5">
+                <Switch
                   id="activa"
-                  name="activa"
-                  label="Activa"
                   checked={values.activa}
-                  onChange={handleChange}
-                  className="pb-2"
+                  onCheckedChange={(v) => setFieldValue('activa', v)}
                 />
+                <Label htmlFor="activa" className="font-semibold">Activa</Label>
               </div>
             </div>
 
-            <div className="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
-              <h2 style={{ fontSize: '1rem', fontWeight: 700, margin: 0 }}>Ingredientes</h2>
-              <div className="d-flex gap-2">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-[17px] font-bold">Ingredientes</h2>
+              <div className="flex gap-2">
                 <Button
-                  variant="outline-secondary"
+                  type="button"
+                  variant="outline"
                   size="sm"
-                  className="d-inline-flex align-items-center gap-2"
                   onClick={() => setFieldValue('ingredientes', [...values.ingredientes, { id: crypto.randomUUID(), producto_id: '', area_id: '', cantidad: 1 }])}
                 >
-                  <PlusIcon size={14} /> Agregar Ingrediente
+                  <Plus /> Agregar ingrediente
                 </Button>
-                <Button
-                  variant="outline-secondary"
-                  size="sm"
-                  className="d-inline-flex align-items-center gap-2"
-                  onClick={() => setShowProductoModal(true)}
-                >
-                  <BoxIcon size={14} /> Crear Producto
+                <Button type="button" variant="secondary" size="sm" onClick={() => setShowProductoModal(true)}>
+                  <PackagePlus /> Crear producto
                 </Button>
               </div>
             </div>
 
             {/* Muestra error general de ingredientes (ej. lista vacía) */}
             {touched.ingredientes && typeof errors.ingredientes === 'string' && (
-              <div className="text-danger mb-3">{errors.ingredientes}</div>
+              <Aviso>{errors.ingredientes}</Aviso>
             )}
 
-            {/* Constructor de ingredientes */}
-            <div className="ing-builder mb-4">
-              <div className="ing-head">
-                <span>Producto</span><span>Área</span><span>Cantidad</span><span></span>
+            <div className="hoja mb-6">
+              <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_120px_36px] gap-3 border-b border-form bg-form-suave px-4 py-2">
+                <span className="etiqueta">Producto</span>
+                <span className="etiqueta">Área</span>
+                <span className="etiqueta text-right">Cantidad</span>
+                <span className="sr-only">Quitar</span>
               </div>
               {values.ingredientes.length === 0 && (
-                <div className="p-4 text-center" style={{ color: 'var(--text-secondary)', fontSize: '0.875rem' }}>
-                  Todavía no hay ingredientes. Usa "Agregar Ingrediente" para empezar.
+                <div className="px-6 py-8 text-center text-tinta-2">
+                  Todavía no hay ingredientes. Usa «Agregar ingrediente» para empezar.
                 </div>
               )}
-              {values.ingredientes.map((ing, index) => (
-                <div className="ing-row" key={ing.id ?? index}>
-                  {/* Columna Producto con autocompletado */}
-                  <div>
-                    <Typeahead
-                      id={`producto-typeahead-${index}`}
-                      options={productos}
-                      labelKey={option => `${option.nombre} (${option.unidad_medida})`}
-                      selected={productos.filter(p => p.id === ing.producto_id)}
-                      onChange={(selected) => {
-                        const productoId = selected.length > 0 ? selected[0].id : '';
-                        setFieldValue(`ingredientes.${index}.producto_id`, productoId);
-                      }}
-                      // El menú se posiciona respecto al viewport (no al contenedor),
-                      // porque .ing-builder usa overflow:hidden para las esquinas
-                      // redondeadas y recortaría el desplegable al abrirse hacia abajo.
-                      positionFixed
-                      placeholder="Escriba para buscar un producto..."
-                      isInvalid={touched.ingredientes?.[index]?.producto_id && !!errors.ingredientes?.[index]?.producto_id}
-                    />
-                    {touched.ingredientes?.[index]?.producto_id && errors.ingredientes?.[index]?.producto_id && (
-                      <div className="text-danger" style={{ fontSize: '0.8125rem', marginTop: '0.25rem' }}>
-                        {errors.ingredientes[index].producto_id}
-                      </div>
-                    )}
-                  </div>
-                  {/* Columna Área */}
-                  <div>
-                    <Form.Select
-                      name={`ingredientes.${index}.area_id`}
-                      value={ing.area_id}
-                      onChange={handleChange}
-                      isInvalid={touched.ingredientes?.[index]?.area_id && !!errors.ingredientes?.[index]?.area_id}
-                    >
-                      <option value="">Seleccione un área</option>
-                      {areas.map(a => (
-                        <option key={a.id} value={a.id}>
-                          {a.nombre}
-                        </option>
-                      ))}
-                    </Form.Select>
-                    {touched.ingredientes?.[index]?.area_id && errors.ingredientes?.[index]?.area_id && (
-                      <div className="text-danger" style={{ fontSize: '0.8125rem', marginTop: '0.25rem' }}>{errors.ingredientes[index].area_id}</div>
-                    )}
-                  </div>
-                  {/* Columna Cantidad */}
-                  <div>
-                    <Form.Control
-                      type="number"
-                      step="0.01"
-                      min="0.01"
-                      name={`ingredientes.${index}.cantidad`}
-                      value={ing.cantidad}
-                      onChange={handleChange}
-                      isInvalid={touched.ingredientes?.[index]?.cantidad && !!errors.ingredientes?.[index]?.cantidad}
-                      style={{ textAlign: 'right' }}
-                    />
-                    {touched.ingredientes?.[index]?.cantidad && errors.ingredientes?.[index]?.cantidad && (
-                      <div className="text-danger" style={{ fontSize: '0.8125rem', marginTop: '0.25rem' }}>{errors.ingredientes[index].cantidad}</div>
-                    )}
-                  </div>
-                  {/* Columna Acciones */}
-                  <Button
-                    variant="outline-danger"
-                    className="d-inline-flex align-items-center justify-content-center"
-                    style={{ width: '34px', height: '34px', padding: 0 }}
-                    aria-label={`Quitar ${ing.producto_id ? 'ingrediente' : 'fila'}`}
-                    onClick={() => {
-                      const newIngs = [...values.ingredientes];
-                      newIngs.splice(index, 1);
-                      setFieldValue('ingredientes', newIngs);
-                    }}
+              {values.ingredientes.map((ing, index) => {
+                const errProducto = errorDe(touched, errors, index, 'producto_id');
+                const errArea = errorDe(touched, errors, index, 'area_id');
+                const errCantidad = errorDe(touched, errors, index, 'cantidad');
+                return (
+                  <div
+                    className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_120px_36px] items-start gap-3 border-b border-regla-fina px-4 py-2.5 last:border-b-0"
+                    key={ing.id ?? index}
                   >
-                    <TrashIcon size={14} />
-                  </Button>
-                </div>
-              ))}
+                    <div>
+                      <Combobox
+                        opciones={productos}
+                        value={ing.producto_id}
+                        etiquetaDe={(o) => `${o.nombre} (${o.unidad_medida})`}
+                        onChange={(productoId) => setFieldValue(`ingredientes.${index}.producto_id`, productoId)}
+                        placeholder="Buscar un producto…"
+                        vacio="No se encontraron productos."
+                        aria-label={`Producto del ingrediente ${index + 1}`}
+                        invalid={!!errProducto}
+                      />
+                      {errProducto && <p className="mt-1 text-[13px] font-medium text-faltante">{errProducto}</p>}
+                    </div>
+                    <div>
+                      <Selector
+                        name={`ingredientes.${index}.area_id`}
+                        value={ing.area_id}
+                        onChange={handleChange}
+                        invalid={!!errArea}
+                        aria-label={`Área del ingrediente ${index + 1}`}
+                      >
+                        <option value="">Elige un área</option>
+                        {areas.map(a => (
+                          <option key={a.id} value={a.id}>{a.nombre}</option>
+                        ))}
+                      </Selector>
+                      {errArea && <p className="mt-1 text-[13px] font-medium text-faltante">{errArea}</p>}
+                    </div>
+                    <div>
+                      <Input
+                        type="number"
+                        step="0.01"
+                        min="0.01"
+                        name={`ingredientes.${index}.cantidad`}
+                        value={ing.cantidad}
+                        onChange={handleChange}
+                        aria-invalid={errCantidad ? true : undefined}
+                        aria-label={`Cantidad del ingrediente ${index + 1}`}
+                        className="text-right"
+                      />
+                      {errCantidad && <p className="mt-1 text-[13px] font-medium text-faltante">{errCantidad}</p>}
+                    </div>
+                    <Button
+                      type="button"
+                      variant="destructive-outline"
+                      size="icon"
+                      aria-label={`Quitar ${ing.producto_id ? 'ingrediente' : 'fila'}`}
+                      title="Quitar"
+                      onClick={() => {
+                        const newIngs = [...values.ingredientes];
+                        newIngs.splice(index, 1);
+                        setFieldValue('ingredientes', newIngs);
+                      }}
+                    >
+                      <Trash2 />
+                    </Button>
+                  </div>
+                );
+              })}
             </div>
 
-            {/* Botones de acción del formulario */}
-            <div className="d-flex justify-content-end gap-2">
-              <Button
-                variant="outline-secondary"
-                onClick={() => navigate(-1)}
-                disabled={saving}
-              >
+            <div className="flex justify-end gap-2 border-t border-form pt-4">
+              <Button type="button" variant="secondary" onClick={() => navigate(-1)} disabled={saving}>
                 Cancelar
               </Button>
-              <Button
-                variant="primary"
-                type="submit"
-                disabled={saving}
-                className="d-inline-flex align-items-center gap-2"
-              >
-                {saving ? (
-                  <>
-                    <Spinner animation="border" size="sm" />
-                    Guardando...
-                  </>
-                ) : (
-                  <>
-                    <CheckIcon size={15} /> Guardar
-                  </>
-                )}
-              </Button>
+              <BotonAccion type="submit" ocupado={saving} icono={<Check />} textoOcupado="Guardando…">
+                Guardar receta
+              </BotonAccion>
             </div>
-          </Form>
+          </form>
         )}
       </Formik>
 
-      <Modal show={showProductoModal} onHide={() => setShowProductoModal(false)} size="lg">
-        <Modal.Header closeButton>
-          <Modal.Title>Crear Nuevo Producto</Modal.Title>
-        </Modal.Header>
-        <Modal.Body>
-          <ProductoForm onProductoCreado={handleProductoCreado} />
-        </Modal.Body>
+      <Modal
+        abierto={showProductoModal}
+        onCerrar={() => setShowProductoModal(false)}
+        titulo="Crear producto"
+        descripcion="Queda disponible enseguida para elegirlo como ingrediente."
+      >
+        <ProductoForm onProductoCreado={handleProductoCreado} />
       </Modal>
-    </Container>
+    </Pagina>
   );
 };
 
