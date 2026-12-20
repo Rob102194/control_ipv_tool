@@ -93,7 +93,7 @@ Varios campos de `appboot.Options`/`httpapi.Deps` son `nil` en un despliegue
 y están cableados en el otro, siguiendo siempre el mismo patrón que
 `AuthMiddleware`: el handler HTTP comprueba el nil y responde con un error de
 dominio explicando que la función no está disponible en ese modo (nunca un
-panic ni un fallo silencioso). Hoy hay tres:
+panic ni un fallo silencioso). Hoy hay cuatro:
 
 - `AuthMiddleware` — nil en escritorio, pendiente en web (ver
   `docs/web-roadmap.md`).
@@ -106,13 +106,33 @@ panic ni un fallo silencioso). Hoy hay tres:
   *servidor*). `cmd/desktop` lo cablea capturando el contexto real de Wails
   en `OnStartup`; en `cmd/server` queda `nil` y el frontend muestra el campo
   de texto manual como alternativa.
+- `Negocios` (`httpapi.NegociosManager`) — selector de negocios, solo en
+  escritorio (ver abajo). nil en web: `GET /api/negocios` responde
+  `disponible: false` y el frontend oculta el selector.
+
+### Varios negocios (escritorio)
+
+Cada negocio es un fichero SQLite distinto. `cmd/desktop` no sirve una `App`
+directamente sino `appboot.GestorNegocios`, que es el `http.Handler` que enruta a
+la `App` del negocio abierto y la sustituye en caliente. Al tocar esa zona:
+
+- El cambio espera a que terminen las peticiones en curso (`puerta.go`) y abre la
+  BD nueva antes de cerrar la anterior.
+- Toda respuesta de `/api` lleva `X-Negocio-ID`; el frontend lo reenvía y, si ya
+  no coincide, recibe 409 con `negocio_cambiado: true`.
+- Toda respuesta de `/api` lleva `Cache-Control: no-store`: la misma ruta
+  devuelve datos de otro negocio tras el cambio, y el webview de macOS
+  reutilizaba la respuesta anterior (Chrome no, así que ahí no se nota).
+- En el frontend, cambiar de negocio recarga la página entera
+  (`contexts/NegociosContext.jsx`). Una pantalla con edición que se pierda al
+  recargar debe usar `utils/cambiosSinGuardar.js`.
 
 La página `/configuracion` del frontend es el único lugar pensado para vivir
-todos los ajustes de la app (hoy: nombre del negocio, carpeta de backups) —
+todos los ajustes de la app (hoy: negocios y su nombre, carpeta de backups) —
 cualquier ajuste nuevo debería sumarse ahí en vez de repartirse por la
-interfaz. Ver `docs/distribucion.md` para el detalle de backups y modo
-portable, y multi-instancia (`SingleInstanceLock` por datadir, para correr
-varios negocios a la vez).
+interfaz. Ver `docs/distribucion.md` para el detalle de negocios, backups, modo
+portable y multi-instancia (`SingleInstanceLock` por datadir, para tener dos
+negocios abiertos a la vez).
 
 ### Contrato de repositorios (`internal/core/ports`)
 

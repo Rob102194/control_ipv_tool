@@ -398,6 +398,7 @@ func (g *GestorNegocios) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func responder(w http.ResponseWriter, codigo int, cuerpo map[string]any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(codigo)
 	_ = json.NewEncoder(w).Encode(cuerpo)
 }

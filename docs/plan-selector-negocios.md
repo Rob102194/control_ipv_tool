@@ -1,7 +1,7 @@
 # Ficha de ejecución: correcciones previas y selector de negocios
 
 - **Fecha:** 2026-12-20
-- **Estado:** fases 1 a 5 implementadas en la rama `backups-seguros`
+- **Estado:** fases 1 a 5 implementadas; fase 6 a falta de Windows y publicar, en la rama `backups-seguros`
 - **Versión de partida:** 0.2.9
 
 ## Objetivo
@@ -187,10 +187,13 @@ la cabecera que no coincide, y `make desktop-compile` funciona.
 
 ## Fase 6. Cierre
 
-- [ ] Actualizar `docs/distribucion.md`, `docs/web-roadmap.md` y `CLAUDE.md`.
-- [ ] `make check`, `go test -race ./...`, `make frontend`,
+- [x] Actualizar `docs/distribucion.md`, `docs/web-roadmap.md` y `CLAUDE.md`.
+- [x] `make check`, `go test -race ./...`, `make frontend`,
       `make desktop-compile`.
-- [ ] Prueba manual en macOS y Windows, sobre una **copia** de una BD real:
+- [x] Prueba manual en macOS, sobre una **copia** de la BD real (2026-12-20). Encontró
+      que el webview reutilizaba respuestas del negocio anterior: corregido con
+      `Cache-Control: no-store`. El paso 3 se probó por HTTP, no en la ventana.
+- [ ] La misma prueba en Windows (aplazada). Pasos:
   1. actualizar desde 0.2.9 y comprobar que los datos siguen ahí;
   2. crear un segundo negocio y comprobar que está vacío;
   3. importar ventas en uno y comprobar que el otro no cambia;

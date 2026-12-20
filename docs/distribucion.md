@@ -10,7 +10,36 @@ SQLite propia en el directorio de configuración del usuario:
 | macOS | `~/Library/Application Support/ControlIPV/inventario.db` |
 | Linux | `~/.config/ControlIPV/inventario.db` |
 
-## Modo portable (varios negocios con la misma app)
+## Varios negocios en la misma instalación
+
+El escritorio permite tener varios negocios, cada uno con su propio fichero
+SQLite. Se cambia desde la barra superior; se crean, renombran y quitan en
+`/configuracion`.
+
+```
+<carpeta de datos>/
+  inventario.db              el negocio principal (la BD que ya existía)
+  negocios/<id>/inventario.db  cada negocio añadido
+  negocios.json              lista de negocios y último abierto
+```
+
+- **Actualizar no mueve nada**: la BD existente pasa a ser el negocio
+  principal, que no se puede quitar de la lista.
+- **Quitar un negocio solo lo saca de la lista**; su carpeta sigue en disco. La
+  app no ofrece volver a añadirlo. Para recuperarlo: cerrar la app y borrar
+  `negocios.json`, que se reconstruye con todas las BD que encuentre (volverán a
+  aparecer todos los quitados).
+- Solo hay un negocio abierto a la vez por carpeta de datos. Al cambiar se
+  recarga la página entera, y el backend rechaza con 409 las peticiones de una
+  pantalla que siga en el negocio anterior (cabecera `X-Negocio-ID`).
+- Si el último negocio no se puede abrir, se abre el principal y se avisa.
+- Con `CONTROL_IPV_DB_PATH` fijada no hay selector: se usa solo esa BD.
+- Una versión anterior a esta solo ve el negocio principal.
+
+La lógica está en `internal/appboot/negocios.go` (`GestorNegocios`) y el
+registro en `internal/platform/negocios.go`.
+
+## Modo portable (una carpeta de datos por copia)
 
 El `Control IPV.exe`/`Control IPV` "portable" que se publica junto al
 instalador en cada release (sin instalador de por medio) detecta en tiempo de
@@ -37,20 +66,20 @@ La detección prueba permiso de escritura real (crea y borra un fichero), no
 solo mira la ruta, así que es segura por construcción incluso si algún día
 cambia dónde vive el instalador.
 
-Para separar negocios con la app **instalada** (no la portable), sigue
-haciendo falta `CONTROL_IPV_DATA_DIR` por instancia (ver `docs/web-roadmap.md`
-para el multi-tenant real a futuro).
+Para separar negocios no hace falta el modo portable: basta el selector (sección
+anterior). Sirve para llevar los datos junto al ejecutable o para tener dos
+negocios **abiertos a la vez**. Con la app instalada, eso último requiere un
+`CONTROL_IPV_DATA_DIR` distinto por ventana.
 
-## Varias instancias en paralelo (multi-negocio)
+## Varias ventanas en paralelo
 
-Cada ventana de escritorio es un proceso independiente con su propia BD. El
+Cada ventana es un proceso independiente con su propia carpeta de datos. El
 candado de instancia única de Wails (`SingleInstanceLock`, en
 `cmd/desktop/main.go`) identifica el proceso con un hash corto de la ruta de
-la BD en vez de un id fijo: así, dos negocios con datadirs distintos (uno
+la carpeta de datos en vez de un id fijo: así, dos carpetas distintas (uno
 portable y otro no, o dos con `CONTROL_IPV_DATA_DIR` diferentes) pueden tener
-cada uno su ventana abierta a la vez. Abrir el **mismo** negocio dos veces
-sigue bloqueado como siempre (el segundo lanzamiento trae al frente la
-ventana existente, no abre una nueva).
+cada una su ventana abierta a la vez. Lanzar la app dos veces sobre la **misma**
+carpeta trae al frente la ventana existente, aunque tenga abierto otro negocio.
 
 Para distinguir de un vistazo qué ventana corresponde a qué negocio cuando
 hay varias abiertas, el nombre del negocio (editable en `/configuracion`) se
@@ -137,7 +166,7 @@ Antes de tag: subir `info.productVersion` en `cmd/desktop/wails.json`.
 ## Actualizaciones
 
 No hay auto-update. Se envía el nuevo instalador/zip y el usuario lo ejecuta
-encima. **La BD del `%AppData%`/`~/.config` no se toca**: los datos se conservan.
+encima. **La carpeta de datos no se borra ni se mueve** (la BD solo recibe las migraciones pendientes): los datos se conservan.
 
 ## Migrar datos de la versión Python
 

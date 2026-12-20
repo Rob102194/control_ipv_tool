@@ -179,3 +179,22 @@ func TestGestor_ReabrirNoReescribeElRegistro(t *testing.T) {
 		t.Errorf("se reescribió el registro (%v)", err)
 	}
 }
+
+// El webview de macOS reutilizaba respuestas del negocio anterior al recargar.
+func TestAPI_NoSeGuardaEnCache(t *testing.T) {
+	g := abrirGestor(t, t.TempDir())
+	comprobar := func(ruta string, rec *httptest.ResponseRecorder) {
+		t.Helper()
+		if v := rec.Header().Get("Cache-Control"); v != "no-store" {
+			t.Errorf("%s (%d): Cache-Control = %q", ruta, rec.Code, v)
+		}
+	}
+	for _, ruta := range []string{"/api/negocios", "/api/configuracion", "/api/productos/", "/api/no-existe"} {
+		comprobar(ruta, pedirG(g, "GET", ruta, ""))
+	}
+	req := httptest.NewRequest("GET", "/api/productos/", nil)
+	req.Header.Set(cabeceraNegocio, "otro")
+	rec := httptest.NewRecorder()
+	g.ServeHTTP(rec, req)
+	comprobar("rechazo por otro negocio", rec)
+}

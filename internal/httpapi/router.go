@@ -57,6 +57,7 @@ func NewRouter(d Deps) http.Handler {
 	if d.Services != nil {
 		a := &api{svc: d.Services, logger: d.Logger, backups: d.Backups, pickFolder: d.PickFolder, negocios: d.Negocios}
 		r.Route("/api", func(r chi.Router) {
+			r.Use(sinCache)
 			if d.AuthMiddleware != nil {
 				r.Use(d.AuthMiddleware)
 			}
@@ -69,6 +70,16 @@ func NewRouter(d Deps) http.Handler {
 	}
 
 	return r
+}
+
+// sinCache impide que el navegador guarde respuestas de la API. La misma ruta
+// devuelve los datos de otro negocio tras cambiar de uno a otro, y el webview de
+// macOS reutilizaba la respuesta del anterior al recargar la página.
+func sinCache(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		next.ServeHTTP(w, r)
+	})
 }
 
 // mountAPI registra todas las rutas de negocio. Las rutas llevan barra final

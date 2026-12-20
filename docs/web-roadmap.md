@@ -12,6 +12,7 @@ escritorio y web es el envoltorio en `cmd/`:
 | Frontend | SPA embebido (`web/embed.go`) | SPA embebido **o** CDN estático |
 | BD | SQLite en el datadir del usuario | SQLite en disco **o** (futuro) Postgres |
 | Auth | ninguna (monousuario) | `Deps.AuthMiddleware` (hoy nil) |
+| Selector de negocios | un SQLite por negocio (`appboot.GestorNegocios`) | desactivado: cambiaría el negocio de todos los usuarios |
 | Selector de carpeta (backups) | diálogo nativo del SO (`Options.ElegirCarpeta`) | no existe; el usuario escribe la ruta a mano |
 
 El frontend ya llama a `/api` **relativo**, así que sirve igual en los dos
@@ -30,9 +31,13 @@ middleware nuevos detrás de los puertos que ya existen.
 - El escritorio lo deja en `nil`.
 
 ### 2. Multi-tenant (`negocio_id`)
+El selector de escritorio no sirve para esto: hay un único negocio abierto por
+proceso, no uno por usuario. Además, `configuracion.negocio_id` (migración
+`00005`) solo identifica la BD para sus backups; no filtra filas.
+
 - Añadir `negocio_id` a las tablas raíz (`productos`, `areas`, `recetas`,
   `ventas`, `inventario_diario`, `modelo_ipv`, `historial_cambios`) en una
-  migración `00002`.
+  migración nueva.
 - Los repositorios SQLite filtran por el `negocio_id` del contexto. La firma de
   los puertos no cambia si el `negocio_id` viaja en `ctx`; si se prefiere
   explícito, se añade un parámetro y se ajustan las 7 interfaces + adaptador.
