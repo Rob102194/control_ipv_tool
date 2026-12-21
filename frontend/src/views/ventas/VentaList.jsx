@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { Link } from 'react-router-dom';
 import { Check, Pencil, Search, Trash2, Upload } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -10,10 +11,23 @@ import { formatDateLocal, formatDateEs } from '../../utils/date';
 import { useToast } from '../../contexts/ToastContext';
 import { useConfirm } from '../../contexts/ConfirmContext';
 
+const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+
+// Motivos por los que no se puede guardar una venta editada, por campo.
+const erroresDeVenta = ({ cantidad, fecha }) => {
+    const errores = {};
+    if (!/^\d{1,9}$/.test(String(cantidad).trim()) || Number(cantidad) < 1) {
+        errores.cantidad = 'Escribe un número entero mayor que 0.';
+    }
+    if (!fecha) errores.fecha = 'Elige la fecha de la venta.';
+    return errores;
+};
+
 // Componente principal para la gestión de ventas.
 const VentaList = () => {
     // Estado para gestionar la vista actual ('importar' o 'consultar').
     const [view, setView] = useState('importar');
+    const [fechaConsulta, setFechaConsulta] = useState(() => formatDateLocal(new Date()));
 
     const PESTANAS = [
         { id: 'importar', texto: 'Importar ventas' },
@@ -40,15 +54,20 @@ const VentaList = () => {
                     </button>
                 ))}
             </div>
-            {view === 'importar' ? <ImportarVentas /> : <ConsultarVentas />}
+            {view === 'importar' ? (
+                <ImportarVentas onVerDia={(fecha) => { setFechaConsulta(fecha); setView('consultar'); }} />
+            ) : (
+                <ConsultarVentas fechaConsulta={fechaConsulta} setFechaConsulta={setFechaConsulta} />
+            )}
         </Pagina>
     );
 };
 
 // Componente para la importación de ventas.
-const ImportarVentas = () => {
+const ImportarVentas = ({ onVerDia }) => {
     const showToast = useToast();
     const [file, setFile] = useState(null);
+    const archivoRef = useRef(null);
     const [fecha, setFecha] = useState('');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
@@ -57,6 +76,13 @@ const ImportarVentas = () => {
     // aparte para que el texto no cambie durante la animación de cierre del diálogo.
     const [preguntando, setPreguntando] = useState(false);
     const [existentes, setExistentes] = useState({ fecha: '', cantidad: 0 });
+
+    // El navegador no avisa si se elige otra vez el mismo archivo (p. ej. tras
+    // corregirlo en Excel): se vacía el campo al importar y al abrir el selector.
+    const vaciarArchivo = () => {
+        setFile(null);
+        if (archivoRef.current) archivoRef.current.value = '';
+    };
 
     // Maneja la importación del archivo de ventas.
     const handleImport = async (siExisten = '') => {
@@ -70,8 +96,14 @@ const ImportarVentas = () => {
         setPreguntando(false);
         try {
             const response = await importVentas(file, fecha, siExisten);
-            setResultado(response.data);
-            setFile(null);
+            const ventas = response.data.ventas || [];
+            setResultado({
+                fecha,
+                ventas: ventas.length,
+                unidades: ventas.reduce((n, v) => n + v.cantidad, 0),
+                nuevas: response.data.nuevas_recetas || [],
+            });
+            vaciarArchivo();
             setFecha('');
         } catch (err) {
             const yaHay = err.response?.data?.ventas_existentes;
@@ -91,13 +123,31 @@ const ImportarVentas = () => {
             {error && <Aviso className="whitespace-pre-line">{error}</Aviso>}
             {resultado && (
                 <Aviso tipo="exito" onClose={() => setResultado(null)}>
-                    <div>{resultado.message}</div>
-                    {resultado.nuevas_recetas?.length > 0 && (
-                        <div className="mt-2">
-                            Se crearon {resultado.nuevas_recetas.length} receta{resultado.nuevas_recetas.length === 1 ? '' : 's'} nueva{resultado.nuevas_recetas.length === 1 ? '' : 's'} automáticamente
-                            (sin ingredientes todavía): {resultado.nuevas_recetas.map((r) => r.nombre).join(', ')}.
-                        </div>
-                    )}
+                    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                        <span>
+                            {resultado.ventas === 1 ? 'Se importó' : 'Se importaron'}{' '}
+                            <strong>{plural(resultado.ventas, 'venta', 'ventas')} del {formatDateEs(resultado.fecha)}</strong>
+                            {' '}({plural(resultado.unidades, 'unidad vendida', 'unidades vendidas')}).
+                        </span>
+                        <Button size="sm" variant="outline" onClick={() => onVerDia(resultado.fecha)}>Ver las ventas de ese día</Button>
+                    </div>
+                </Aviso>
+            )}
+            {resultado?.nuevas.length > 0 && (
+                <Aviso tipo="aviso">
+                    <p>
+                        <strong>
+                            {resultado.nuevas.length === 1
+                                ? '1 receta no existía y se creó sin ingredientes.'
+                                : `${resultado.nuevas.length} recetas no existían y se crearon sin ingredientes.`}
+                        </strong>{' '}
+                        Sus ventas no descuentan nada del inventario hasta que les pongas ingredientes.
+                        Si algún nombre está mal escrito, corrígelo en el Excel y vuelve a importar el día con «Reemplazar».
+                    </p>
+                    <p className="mt-2 max-h-32 overflow-y-auto text-[13px]">{resultado.nuevas.map((r) => r.nombre).join(', ')}</p>
+                    <Link to="/recetas?filter=sin_ingredientes" className="mt-2 inline-block font-semibold text-form underline underline-offset-2">
+                        Ver recetas sin ingredientes
+                    </Link>
                 </Aviso>
             )}
             <div className="hoja px-6 py-5">
@@ -107,9 +157,11 @@ const ImportarVentas = () => {
                         {({ id }) => (
                             <Input
                                 id={id}
+                                ref={archivoRef}
                                 type="file"
+                                onClick={vaciarArchivo}
                                 accept=".xlsx, .xls"
-                                onChange={(e) => setFile(e.target.files[0])}
+                                onChange={(e) => setFile(e.target.files[0] || null)}
                                 className="cursor-pointer pt-1.5 file:mr-3 file:h-6 file:border file:border-form file:bg-hoja file:px-2 file:text-[13px] file:font-semibold file:text-form"
                             />
                         )}
@@ -159,14 +211,17 @@ const ImportarVentas = () => {
 };
 
 // Componente para consultar, editar y eliminar ventas.
-const ConsultarVentas = () => {
+const ConsultarVentas = ({ fechaConsulta, setFechaConsulta }) => {
     const confirmar = useConfirm();
     const [ventasOriginales, setVentasOriginales] = useState([]);
     const [ventas, setVentas] = useState([]);
     const [filtroNombre, setFiltroNombre] = useState('');
-    const [fechaConsulta, setFechaConsulta] = useState(formatDateLocal(new Date()));
     const [editingId, setEditingId] = useState(null);
     const [editedData, setEditedData] = useState({});
+    // Por qué no se guardó la venta en edición: { cantidad, fecha, general }.
+    const [erroresEdicion, setErroresEdicion] = useState({});
+    const cantidadRef = useRef(null);
+    const fechaRef = useRef(null);
     const [selectedIds, setSelectedIds] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
@@ -205,19 +260,27 @@ const ConsultarVentas = () => {
     const handleEdit = (venta) => {
         setEditingId(venta.id);
         setEditedData({ ...venta });
+        setErroresEdicion({});
     };
 
     // Guarda los cambios de una venta.
     const handleSave = async (id) => {
+        const errores = erroresDeVenta(editedData);
+        setErroresEdicion(errores);
+        if (errores.cantidad || errores.fecha) {
+            (errores.cantidad ? cantidadRef : fechaRef).current?.focus();
+            return;
+        }
         try {
-            await updateVenta(id, editedData);
+            // El campo da texto y el servidor solo acepta un número.
+            const { data } = await updateVenta(id, { ...editedData, cantidad: Number(editedData.cantidad) });
             setEditingId(null);
-            const updatedVentas = ventasOriginales.map(v => v.id === id ? editedData : v);
-            setVentasOriginales(updatedVentas);
-            setVentas(updatedVentas.filter(v => v.fecha === fechaConsulta));
+            setVentasOriginales(prev => prev.map(v => v.id === id ? data : v));
         } catch (err) {
             console.error(err);
-            setError('Error al actualizar la venta');
+            setErroresEdicion({
+                general: `No se guardó el cambio: ${err.response?.data?.error || 'no hay conexión con el servidor. Inténtalo de nuevo.'}`,
+            });
         }
     };
 
@@ -228,6 +291,7 @@ const ConsultarVentas = () => {
     const handleFieldChange = (e) => {
         const { name, value } = e.target;
         setEditedData(prev => ({ ...prev, [name]: value }));
+        setErroresEdicion(prev => ({ ...prev, [name]: undefined, general: undefined }));
     };
 
     // Elimina una venta individual.
@@ -259,12 +323,22 @@ const ConsultarVentas = () => {
         }
     };
 
+    // Solo cuentan las marcadas que se ven: ni el botón ni el borrado pueden
+    // alcanzar ventas de otro día u ocultas por la búsqueda.
+    const elegidas = ventas.filter(v => selectedIds.includes(v.id)).map(v => v.id);
+
+    const cambiarFecha = (fecha) => {
+        setFechaConsulta(fecha);
+        setSelectedIds([]);
+        setEditingId(null);
+    };
+
     // Elimina todas las ventas seleccionadas.
     const handleDeleteSelected = async () => {
-        if (await confirmar(`¿Estás seguro de eliminar ${selectedIds.length} ventas seleccionadas?`)) {
+        if (await confirmar(`¿Estás seguro de eliminar ${plural(elegidas.length, 'venta seleccionada', 'ventas seleccionadas')}?`)) {
             try {
-                await deleteVentas(selectedIds);
-                const updatedVentas = ventasOriginales.filter(v => !selectedIds.includes(v.id));
+                await deleteVentas(elegidas);
+                const updatedVentas = ventasOriginales.filter(v => !elegidas.includes(v.id));
                 setVentasOriginales(updatedVentas);
                 setVentas(updatedVentas.filter(v => v.fecha === fechaConsulta));
                 setSelectedIds([]);
@@ -285,7 +359,7 @@ const ConsultarVentas = () => {
         );
     }
 
-    const todas = selectedIds.length === ventas.length && ventas.length > 0;
+    const todas = elegidas.length === ventas.length && ventas.length > 0;
 
     return (
         <div>
@@ -293,7 +367,7 @@ const ConsultarVentas = () => {
             <div className="mb-3 flex flex-wrap items-end gap-3">
                 <Campo etiqueta="Fecha">
                     {({ id }) => (
-                        <Input id={id} type="date" className="w-[180px]" value={fechaConsulta} onChange={(e) => setFechaConsulta(e.target.value)} />
+                        <Input id={id} type="date" className="w-[180px]" value={fechaConsulta} onChange={(e) => cambiarFecha(e.target.value)} />
                     )}
                 </Campo>
                 <Campo etiqueta="Buscar por receta" className="min-w-[240px] flex-1">
@@ -311,9 +385,9 @@ const ConsultarVentas = () => {
                         </div>
                     )}
                 </Campo>
-                {selectedIds.length > 0 && (
+                {elegidas.length > 0 && (
                     <Button variant="destructive" onClick={handleDeleteSelected}>
-                        <Trash2 /> Eliminar {selectedIds.length} {selectedIds.length === 1 ? 'seleccionada' : 'seleccionadas'}
+                        <Trash2 /> Eliminar {plural(elegidas.length, 'seleccionada', 'seleccionadas')}
                     </Button>
                 )}
             </div>
@@ -357,16 +431,45 @@ const ConsultarVentas = () => {
                                     {editando ? (
                                         <>
                                             <td data-label="Cantidad" className="num">
-                                                <Input type="number" name="cantidad" value={editedData.cantidad} onChange={handleFieldChange} className="ml-auto h-8 w-28 text-right" aria-label="Cantidad" />
+                                                <Input
+                                                    ref={cantidadRef}
+                                                    inputMode="numeric"
+                                                    name="cantidad"
+                                                    value={editedData.cantidad}
+                                                    onChange={handleFieldChange}
+                                                    className="ml-auto h-8 w-28 text-right"
+                                                    aria-label={`Cantidad de ${venta.receta_nombre}`}
+                                                    aria-invalid={erroresEdicion.cantidad ? true : undefined}
+                                                    aria-describedby={erroresEdicion.cantidad ? `error-cantidad-${venta.id}` : undefined}
+                                                />
+                                                {erroresEdicion.cantidad && (
+                                                    <p id={`error-cantidad-${venta.id}`} role="alert" className="mt-1 text-[13px] font-medium text-faltante">{erroresEdicion.cantidad}</p>
+                                                )}
                                             </td>
                                             <td data-label="Fecha">
-                                                <Input type="date" name="fecha" value={editedData.fecha} onChange={handleFieldChange} className="h-8 w-[170px]" aria-label="Fecha" />
+                                                <Input
+                                                    ref={fechaRef}
+                                                    type="date"
+                                                    name="fecha"
+                                                    value={editedData.fecha}
+                                                    onChange={handleFieldChange}
+                                                    className="h-8 w-[170px]"
+                                                    aria-label={`Fecha de la venta de ${venta.receta_nombre}`}
+                                                    aria-invalid={erroresEdicion.fecha ? true : undefined}
+                                                    aria-describedby={erroresEdicion.fecha ? `error-fecha-${venta.id}` : undefined}
+                                                />
+                                                {erroresEdicion.fecha && (
+                                                    <p id={`error-fecha-${venta.id}`} role="alert" className="mt-1 text-[13px] font-medium text-faltante">{erroresEdicion.fecha}</p>
+                                                )}
                                             </td>
                                             <td data-label="" className="w-[1%] whitespace-nowrap">
                                                 <div className="flex justify-end gap-2">
                                                     <Button size="sm" onClick={() => handleSave(venta.id)}><Check /> Guardar</Button>
                                                     <Button variant="secondary" size="sm" onClick={handleCancel}>Cancelar</Button>
                                                 </div>
+                                                {erroresEdicion.general && (
+                                                    <p role="alert" className="mt-1 ml-auto max-w-[260px] text-right text-[13px] font-medium whitespace-normal text-faltante">{erroresEdicion.general}</p>
+                                                )}
                                             </td>
                                         </>
                                     ) : (

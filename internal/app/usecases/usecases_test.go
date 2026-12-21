@@ -522,3 +522,26 @@ func findArea(ctx context.Context, svc *usecases.Services, nombre string) (domai
 	}
 	return domain.Area{}, errors.New("no encontrada")
 }
+
+// Editar una venta sin fecha la movía a hoy sin avisar.
+func TestActualizarVenta_FechaObligatoria(t *testing.T) {
+	svc, _ := newServices(t)
+	ctx := context.Background()
+	v, err := svc.Ventas.Crear(ctx, usecases.VentaInput{RecetaNombre: "MOJITO", Cantidad: 5, Fecha: fecha("2026-09-05")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = svc.Ventas.Actualizar(ctx, v.ID, usecases.VentaInput{RecetaNombre: "MOJITO", Cantidad: 7})
+	var ve *domain.ValidationError
+	if !errors.As(err, &ve) {
+		t.Fatalf("se esperaba ValidationError, se obtuvo %v", err)
+	}
+	got, err := svc.Ventas.Obtener(ctx, v.ID)
+	if err != nil || got.Fecha != fecha("2026-09-05") || got.Cantidad != 5 {
+		t.Fatalf("la venta no debía cambiar: %+v, %v", got, err)
+	}
+	got, err = svc.Ventas.Actualizar(ctx, v.ID, usecases.VentaInput{RecetaNombre: "MOJITO", Cantidad: 7, Fecha: fecha("2026-09-06")})
+	if err != nil || got.Fecha != fecha("2026-09-06") || got.Cantidad != 7 {
+		t.Fatalf("no se actualizó: %+v, %v", got, err)
+	}
+}

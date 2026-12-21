@@ -10,7 +10,8 @@ import (
 type VentaService struct{ Deps }
 
 // VentaInput son los datos de entrada para crear o actualizar una venta.
-// Si Fecha es cero, se usa la fecha actual (como la versión Python).
+// Al crear, si Fecha es cero se usa la fecha actual (como la versión Python);
+// al actualizar es obligatoria.
 type VentaInput struct {
 	RecetaNombre string
 	Cantidad     int
@@ -35,6 +36,10 @@ func (s *VentaService) Crear(ctx context.Context, in VentaInput) (domain.Venta, 
 }
 
 func (s *VentaService) Actualizar(ctx context.Context, id string, in VentaInput) (domain.Venta, error) {
+	// Sin fecha, la venta pasaría a hoy sin avisar y descuadraría dos días.
+	if in.Fecha.IsZero() {
+		return domain.Venta{}, &domain.ValidationError{Msg: "La venta necesita una fecha."}
+	}
 	v := s.aDominio(id, in)
 	if err := v.Validar(); err != nil {
 		return domain.Venta{}, err
