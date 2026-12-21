@@ -14,6 +14,8 @@ const TIPOS = {
     warning: { icono: AlertTriangle, clases: 'border-aviso [&_.toast-icono]:text-aviso' },
 };
 const DURATION_MS = 4500;
+const DURATION_SALIDA_MS = 150;
+const DURATION_AVISO_MS = 10000;
 // Con un botón hace falta tiempo para leer, decidir y llegar a él.
 const DURATION_ACCION_MS = 12000;
 
@@ -22,7 +24,9 @@ export function ToastProvider({ children }) {
     const timers = useRef(new Map());
 
     const dismiss = useCallback((id) => {
-        setToasts(prev => prev.filter(t => t.id !== id));
+        // Primero se desvanece y después se quita.
+        setToasts(prev => prev.map(t => (t.id === id ? { ...t, saliendo: true } : t)));
+        setTimeout(() => setToasts(prev => prev.filter(t => t.id !== id)), DURATION_SALIDA_MS);
         const timer = timers.current.get(id);
         if (timer) {
             clearTimeout(timer);
@@ -33,8 +37,10 @@ export function ToastProvider({ children }) {
     const showToast = useCallback((message, variant = 'success', accion = null) => {
         const id = crypto.randomUUID();
         setToasts(prev => [...prev, { id, message, variant, accion }]);
-        const timer = setTimeout(() => dismiss(id), accion ? DURATION_ACCION_MS : DURATION_MS);
-        timers.current.set(id, timer);
+        // Un error se queda hasta que se cierra: hay que poder leerlo entero.
+        if (variant === 'danger') return;
+        const espera = accion ? DURATION_ACCION_MS : variant === 'warning' ? DURATION_AVISO_MS : DURATION_MS;
+        timers.current.set(id, setTimeout(() => dismiss(id), espera));
     }, [dismiss]);
 
     return (
@@ -48,7 +54,13 @@ export function ToastProvider({ children }) {
                         <div
                             key={t.id}
                             role="status"
-                            className={cn('flex items-start gap-3 border-2 bg-hoja px-4 py-3 text-tinta animate-in fade-in-0 slide-in-from-bottom-1 duration-200', clases)}
+                            className={cn(
+                                'flex items-start gap-3 border-2 bg-hoja px-4 py-3 text-tinta',
+                                t.saliendo
+                                    ? 'pointer-events-none animate-out fade-out-0 duration-150 fill-mode-forwards'
+                                    : 'animate-in fade-in-0 slide-in-from-bottom-1 duration-200',
+                                clases
+                            )}
                         >
                             <Icono className="toast-icono mt-px size-[18px] shrink-0" aria-hidden="true" />
                             <span className="min-w-0 flex-1 wrap-anywhere">

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Aviso, BotonAccion, Campo, Cargando, Encabezado, Pagina } from '@/components/app';
 // Importación de la API de áreas
 import areaApi from '../../api/areaApi';
+import { GuardaSalida } from '../../utils/cambiosSinGuardar';
 
 // Componente de formulario para crear y editar áreas
 const AreaForm = () => {
@@ -19,6 +20,9 @@ const AreaForm = () => {
     codigo: ''
   });
   const [loading, setLoading] = useState(false);
+  // Lo que hay guardado, para preguntar antes de salir con cambios.
+  const [inicial, setInicial] = useState({ nombre: '', codigo: '' });
+  const permitirSalirRef = useRef(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -35,6 +39,7 @@ const AreaForm = () => {
       setLoading(true);
       const response = await areaApi.obtenerPorId(id);
       setArea(response.data);
+      setInicial(response.data);
       setError('');
     } catch (err) {
       setError('Error al cargar el área');
@@ -67,9 +72,10 @@ const AreaForm = () => {
         // Crea si no hay ID
         await areaApi.crear(area);
       }
+      permitirSalirRef.current?.();
       navigate('/areas'); // Redirige a la lista
     } catch (err) {
-      setError('Error al guardar el área');
+      setError(err.response?.data?.error || 'Error al guardar el área');
       console.error(err);
     } finally {
       setSaving(false);
@@ -86,6 +92,10 @@ const AreaForm = () => {
       />
 
       {error && <Aviso>{error}</Aviso>}
+      <GuardaSalida
+        hay={(area.nombre || '') !== (inicial.nombre || '') || (area.codigo || '') !== (inicial.codigo || '')}
+        permitirRef={permitirSalirRef}
+      />
 
       <form onSubmit={handleSubmit} className="hoja flex flex-col gap-4 px-6 py-5">
         <Campo etiqueta="Nombre">

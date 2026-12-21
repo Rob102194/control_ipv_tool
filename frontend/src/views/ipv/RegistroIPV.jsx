@@ -15,11 +15,12 @@ import { Aviso, BotonAccion, Cargando, Spinner } from '@/components/app';
 import configuracionApi from '../../api/configuracionApi';
 import { useIPV } from '../../hooks/useIPV';
 import AreaIPVTab, { COLUMNAS, COLUMNA_DIFERENCIA, sinExplicar } from './AreaIPVTab';
-import ReporteIPV from './ReporteIPV';
 import ReportePreviewModal from './ReportePreviewModal';
 import { formatDateEs, formatDateLocal } from '../../utils/date';
 import { fmtCantidad } from '../../utils/numero';
-import { useCambiosSinGuardar } from '../../utils/cambiosSinGuardar';
+import { normalizar } from '../../utils/texto';
+import { estampar } from '../../utils/movimiento';
+import { useAvisoAlSalir, useCambiosSinGuardar } from '../../utils/cambiosSinGuardar';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { useToast } from '../../contexts/ToastContext';
 
@@ -36,9 +37,6 @@ const diaRelativo = (iso, delta) => {
 };
 
 const tieneDiferencia = (item) => Math.abs(Number(item.diferencia || 0)) > 0.0005;
-
-// Para buscar sin importar tildes ni mayúsculas: «Tónica» = «tonica».
-const normalizar = (t) => String(t || '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 
 const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 
@@ -227,7 +225,17 @@ function RegistroIPV() {
     }, [fecha, setFecha]);
 
     const [dirty, setDirty] = useState(false);
-    useCambiosSinGuardar(dirty);
+    // Cambios hechos por la persona: son los que se perderían al salir. El
+    // consumo que se aplica solo al abrir el día marca la hoja «Sin guardar»,
+    // pero vuelve a calcularse al entrar, así que por él no se pregunta.
+    const [editada, setEditada] = useState(false);
+    const porPerder = dirty && editada;
+    useCambiosSinGuardar(porPerder);
+    const permitirSalir = useAvisoAlSalir(
+        porPerder,
+        'La hoja tiene cambios sin guardar. ¿Salir de todas formas?',
+        { detalle: 'Las cifras escritas desde el último guardado se perderán.', confirmLabel: 'Salir sin guardar' }
+    );
     const areaFromUrl = searchParams.get('area');
     const [activeArea, setActiveArea] = useState(areaFromUrl || '');
 
@@ -241,6 +249,8 @@ function RegistroIPV() {
 
     // Hora del último guardado en esta visita, para el sello.
     const [guardadaA, setGuardadaA] = useState(null);
+    const selloRef = useRef(null);
+    useEffect(() => { if (guardadaA) estampar(selloRef.current); }, [guardadaA]);
     // Hoja ya guardada cuyas ventas cambiaron después: se ofrece actualizar.
     const [ventasCambiadas, setVentasCambiadas] = useState(false);
     // Copia de la hoja antes de "Limpiar datos", para poder deshacerlo.
@@ -262,6 +272,7 @@ function RegistroIPV() {
         if (!fecha) return undefined;
         let vigente = true;
         setDirty(false);
+        setEditada(false);
         setGuardadaA(null);
         setVentasCambiadas(false);
         setCopiaLimpieza(null);
@@ -286,9 +297,10 @@ function RegistroIPV() {
     useEffect(() => {
         if (areas.length === 0) return;
         if (!activeArea || !areas.includes(activeArea)) {
-            setActiveArea(areas[0]);
+            // La primera que tenga productos: una vacía no enseña nada.
+            setActiveArea(areas.find(a => inventario[a].length) || areas[0]);
         }
-    }, [areas, activeArea]);
+    }, [areas, activeArea, inventario]);
 
     const fotoDiferencias = (areaNombre) =>
         new Set((inventario[areaNombre] || []).filter(tieneDiferencia).map(i => i.producto_id));
@@ -300,10 +312,12 @@ function RegistroIPV() {
     };
 
     const irADia = async (delta) => {
-        if (dirty && !(await confirmar(
+        if (porPerder && !(await confirmar(
             'Esta hoja tiene cambios sin guardar. Si cambias de día, se perderán.',
             { confirmLabel: 'Cambiar de día sin guardar' }
         ))) return;
+        // Ya se preguntó aquí: que el aviso de salida no pregunte otra vez.
+        permitirSalir();
         setDirty(false);
         const area = activeArea ? `?area=${encodeURIComponent(activeArea)}` : '';
         navigate(`/ipv/registro/${diaRelativo(fecha, delta)}${area}`);
@@ -311,6 +325,7 @@ function RegistroIPV() {
 
     const onMarcarCambio = () => {
         setDirty(true);
+        setEditada(true);
         setCopiaLimpieza(null);
     };
 
@@ -353,6 +368,7 @@ function RegistroIPV() {
     const onCommentChange = (...args) => {
         handleCommentChange(...args);
         setDirty(true);
+        setEditada(true);
     };
 
     // Devuelve true si se guardó.
@@ -360,6 +376,7 @@ function RegistroIPV() {
         const cuando = await handleGuardar();
         if (!cuando) return false;
         setDirty(false);
+        setEditada(false);
         setGuardadaA(cuando);
         setCopiaLimpieza(null);
         const n = totalSinExplicarRef.current;
@@ -371,6 +388,7 @@ function RegistroIPV() {
     const onCalcularConsumo = async () => {
         if (await handleCalcularConsumo()) {
             setDirty(true);
+            setEditada(true);
             setVentasCambiadas(false);
         }
     };
@@ -392,11 +410,12 @@ function RegistroIPV() {
             + '. El consumo se mantiene porque sale de las ventas. '
             + 'No se guarda hasta que pulses «Guardar hoja», y podrás deshacerlo.';
         if (await confirmar(`¿Poner a cero ${donde}?`, { detalle, confirmLabel: 'Poner a cero' })) {
-            setCopiaLimpieza({ inventario, dirty, deDonde: soloArea ? `del área ${soloArea}` : 'de la hoja' });
+            setCopiaLimpieza({ inventario, dirty, editada, deDonde: soloArea ? `del área ${soloArea}` : 'de la hoja' });
             // El deshacer de una cifra no sigue a través de un cambio masivo.
             historialRef.current = [];
             handleLimpiarDatos(soloArea);
             setDirty(true);
+            setEditada(true);
             setFiltro(null);
         }
     };
@@ -405,6 +424,7 @@ function RegistroIPV() {
         historialRef.current = [];
         restaurarInventario(copiaLimpieza.inventario);
         setDirty(copiaLimpieza.dirty);
+        setEditada(copiaLimpieza.editada);
         setCopiaLimpieza(null);
     };
 
@@ -421,8 +441,15 @@ function RegistroIPV() {
     // modo 'borrador': cifras sin guardar, el PDF lo dice.
     const onConfirmarExportar = async (reporteDataFiltrado, modo) => {
         if (modo === 'guardar' && !(await onGuardar())) return;
-        ReporteIPV({ ...reporteDataFiltrado, borrador: modo === 'borrador' });
-        setShowPreview(false);
+        try {
+            // jsPDF solo se descarga al exportar, no al abrir la hoja.
+            const { default: ReporteIPV } = await import('./ReporteIPV');
+            ReporteIPV({ ...reporteDataFiltrado, borrador: modo === 'borrador' });
+            setShowPreview(false);
+        } catch (err) {
+            console.error(err);
+            showToast('No se pudo generar el PDF. Recarga la página e inténtalo de nuevo.', 'danger');
+        }
     };
 
     const diferenciasPorArea = useMemo(() => {
@@ -548,7 +575,7 @@ function RegistroIPV() {
     const ocupado = loading || guardando;
 
     return (
-        <div className="mx-auto flex h-[calc(100dvh-96px)] w-full max-w-[1480px] flex-col px-3 py-3 sm:px-6 sm:py-5 md:h-[calc(100dvh-52px)]">
+        <div className="pagina-hoja mx-auto flex h-[calc(100dvh-96px)] w-full max-w-[1480px] flex-col px-3 py-3 sm:px-6 sm:py-5 md:h-[calc(100dvh-52px)]">
             <section className="hoja flex min-h-0 flex-1 flex-col" aria-labelledby="titulo-hoja">
                 <div className="grid grid-cols-1 border-b border-form lg:grid-cols-[1fr_minmax(0,560px)]">
                     <div className="px-4 py-3 sm:px-5 sm:py-4">
@@ -643,7 +670,7 @@ function RegistroIPV() {
                         <div className="flex min-w-0 flex-col px-3 py-2.5 sm:px-3.5 sm:py-3">
                             <dt className="etiqueta">Estado</dt>
                             <dd className="pt-1.5" aria-live="polite">
-                                <span className={cn('sello', sello.clase)}>{sello.texto}</span>
+                                <span ref={selloRef} className={cn('sello', sello.clase)}>{sello.texto}</span>
                                 {sello.detalle && (
                                     <span className="mt-1 block text-[12.5px] text-tinta-2">{sello.detalle}</span>
                                 )}
@@ -690,7 +717,7 @@ function RegistroIPV() {
                                     }}
                                     placeholder="Buscar producto"
                                     aria-keyshortcuts={TECLA_MOD === '⌘' ? 'Meta+F' : 'Control+F'}
-                                    className="h-8 w-36 border border-caja bg-hoja pr-2 pl-7 text-[13px] placeholder:text-tinta-2 hover:border-form-media focus:border-form focus:outline-none focus:ring-1 focus:ring-form lg:w-44"
+                                    className="h-8 w-36 border border-input bg-hoja pr-2 pl-7 text-[13px] placeholder:text-tinta-2 hover:border-form-media focus:border-form focus:outline-none focus:ring-1 focus:ring-form lg:w-44"
                                 />
                             </label>
                             {nSinExplicarActiva > 0 && (
@@ -809,14 +836,27 @@ function RegistroIPV() {
                                 </button>
                             </p>
                         )}
-                        <AreaIPVTab
+                        {inventario[activeArea].length === 0 ? (
+                            <div className="px-5 py-10 text-center">
+                                <p className="font-semibold">{activeArea} no tiene productos en su hoja.</p>
+                                <p className="mx-auto mt-1 max-w-[52ch] text-tinta-2">
+                                    Elige qué productos se cuentan en esta área y en qué orden.
+                                </p>
+                                <Button asChild variant="outline" className="mt-4">
+                                    <Link to="/?modelos=1">Configurar modelos de área</Link>
+                                </Button>
+                            </div>
+                        ) : <AreaIPVTab
+                            // Otra área u otro día es otra tabla: nada destella al cambiar.
+                            key={`${fecha}|${activeArea}`}
+                            destella={editada}
                             filas={filas}
                             unidades={unidades}
                             cierres={cierresArea}
                             fechaCierre={fechaCierre}
                             onItemChange={(productoId, field, value) => onItemChange(activeArea, productoId, field, value)}
                             onCommentChange={(productoId, field, comment) => onCommentChange(activeArea, productoId, field, comment)}
-                        />
+                        />}
                     </div>
                 )}
 

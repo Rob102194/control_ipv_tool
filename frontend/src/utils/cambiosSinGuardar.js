@@ -9,10 +9,25 @@ let pendientes = false;
 
 export const hayCambiosSinGuardar = () => pendientes;
 
+// Para recargar la página después de haber preguntado ya (cambio de negocio).
+export const descartarCambios = () => { avisarEscritorio(false); pendientes = false; };
+
+// En escritorio el cierre de la ventana no dispara beforeunload: se le dice a
+// cmd/desktop si tiene que preguntar antes de cerrar.
+const avisarEscritorio = (hay) => window.runtime?.EventsEmit('cambios-sin-guardar', hay);
+
+// Recargar o cerrar la pestaña (despliegue web).
+window.addEventListener('beforeunload', (e) => {
+    if (!pendientes) return;
+    e.preventDefault();
+    e.returnValue = '';
+});
+
 export function useCambiosSinGuardar(hay) {
     useEffect(() => {
         pendientes = hay;
-        return () => { pendientes = false; };
+        avisarEscritorio(hay);
+        return () => { pendientes = false; avisarEscritorio(false); };
     }, [hay]);
 }
 
@@ -40,5 +55,23 @@ export function useAvisoAlSalir(hay, mensaje, opciones) {
         });
     }, [blocker, confirmar]);
 
-    return useCallback(() => { hayRef.current = false; }, []);
+    // También para el aviso del navegador: tras guardar, «atrás» puede salir de
+    // la página entera (se entró por la dirección del formulario).
+    return useCallback(() => { hayRef.current = false; descartarCambios(); }, []);
+}
+
+const AL_SALIR = [
+    'Hay cambios sin guardar. ¿Salir de todas formas?',
+    { detalle: 'Se perderá lo que no hayas guardado.', confirmLabel: 'Salir sin guardar' },
+];
+
+// useAvisoAlSalir como componente, para pantallas donde `hay` solo se conoce al
+// dibujar (Formik) o donde el formulario también vive dentro de un diálogo: el
+// router admite un solo bloqueo a la vez. `permitirRef.current()` lo desactiva
+// para navegar después de guardar.
+export function GuardaSalida({ hay, permitirRef }) {
+    useCambiosSinGuardar(hay);
+    const permitir = useAvisoAlSalir(hay, ...AL_SALIR);
+    if (permitirRef) permitirRef.current = permitir;
+    return null;
 }

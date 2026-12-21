@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 import EditableCell from './EditableCell';
 import ComentarioCelda from './ComentarioCelda';
 import { fmtCantidad, fmtDiferencia } from '../../utils/numero';
+import { destellar } from '../../utils/movimiento';
 
 // Columnas del modelo IPV, en el orden del modelo en papel. Las calculadas
 // llevan su fórmula en la cabecera, con los números de columna, para que se
@@ -46,10 +47,34 @@ export const sinExplicar = (item) =>
     tieneDiferencia(item.diferencia)
     && !Object.values(item.comentarios || {}).some(t => t && t.trim());
 
+// Destella la casilla calculada cuando su cifra cambia a raíz de algo que se
+// hizo en la hoja (`activo`), no al abrirla.
+function useDestello(valor, activo) {
+    const ref = useRef(null);
+    const texto = fmtCantidad(valor);
+    const anterior = useRef(texto);
+    useLayoutEffect(() => {
+        if (anterior.current === texto) return;
+        anterior.current = texto;
+        if (activo) destellar(ref.current);
+    }, [texto, activo]);
+    return ref;
+}
+
+function CeldaCalculada({ valor, activo }) {
+    const ref = useDestello(valor, activo);
+    return (
+        <td ref={ref} className={cn('calc', !Number(valor) && 'cero')} title="Calculado automáticamente">
+            {fmtCantidad(valor)}
+        </td>
+    );
+}
+
 // Columna (8): la cifra y, si hay diferencia o ya está explicada, el botón
 // para explicarla. Es lo que se pregunta en una revisión, así que el
 // comentario puede ir aquí y no solo en la casilla que lo causó.
-function CeldaDiferencia({ item, nombre, onCommentChange }) {
+function CeldaDiferencia({ item, nombre, onCommentChange, destella }) {
+    const ref = useDestello(item.diferencia, destella);
     const [abierto, setAbierto] = useState(false);
     const comentario = item.comentarios?.diferencia || '';
     const otros = Object.entries(item.comentarios || {})
@@ -57,7 +82,7 @@ function CeldaDiferencia({ item, nombre, onCommentChange }) {
         .map(([campo]) => ETIQUETA_CAMPO[campo] || campo);
     const mostrarBoton = tieneDiferencia(item.diferencia) || comentario;
     return (
-        <td className={cn('calc ipv-col-dif', claseDiferencia(item.diferencia))}>
+        <td ref={ref} className={cn('calc ipv-col-dif', claseDiferencia(item.diferencia))}>
             <div className="flex items-center justify-end gap-1">
                 <span>{fmtDiferencia(item.diferencia)}</span>
                 {mostrarBoton ? (
@@ -101,7 +126,7 @@ function Cabecera({ col, className, children }) {
 // `filas` son { item, numero }: `numero` es el del renglón en el modelo, que
 // no cambia aunque se filtre la tabla. `cierres` ({ producto_id: cifra }) es
 // el final físico del día anterior, para marcar el inicio que no cuadra.
-function AreaIPVTab({ filas, unidades = {}, cierres, fechaCierre, onItemChange, onCommentChange }) {
+function AreaIPVTab({ filas, unidades = {}, cierres, fechaCierre, onItemChange, onCommentChange, destella }) {
     return (
         <table className="tabla ipv-tabla min-w-[1040px]">
             <thead>
@@ -154,15 +179,9 @@ function AreaIPVTab({ filas, unidades = {}, cierres, fechaCierre, onItemChange, 
                                     />
                                 </td>
                             ) : (
-                                <td
-                                    key={c.campo}
-                                    className={cn('calc', !Number(item[c.campo]) && 'cero')}
-                                    title="Calculado automáticamente"
-                                >
-                                    {fmtCantidad(item[c.campo])}
-                                </td>
+                                <CeldaCalculada key={c.campo} valor={item[c.campo]} activo={destella} />
                             ))}
-                            <CeldaDiferencia item={item} nombre={nombre} onCommentChange={onCommentChange} />
+                            <CeldaDiferencia item={item} nombre={nombre} onCommentChange={onCommentChange} destella={destella} />
                         </tr>
                     );
                 })}

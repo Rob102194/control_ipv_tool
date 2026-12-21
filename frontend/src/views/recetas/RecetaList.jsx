@@ -11,6 +11,7 @@ import * as productoApi from '../../api/productoApi';
 import { obtenerHistorial } from '../../api/historialApi';
 import { useScrollRestore } from '../../hooks/useScrollRestore';
 import { useConfirm } from '../../contexts/ConfirmContext';
+import { normalizar } from '../../utils/texto';
 
 // Componente para listar, gestionar e importar recetas
 const RecetaList = () => {
@@ -154,7 +155,7 @@ const RecetaList = () => {
   // Filtra las recetas basándose en el término de búsqueda
   // y, si se eligió un producto, por las que lo usan como ingrediente
   const recetasFiltradas = recetas.filter(receta =>
-    receta.nombre.toLowerCase().includes(filtro.toLowerCase()) &&
+    normalizar(receta.nombre).includes(normalizar(filtro)) &&
     (!productoFiltroId || receta.ingredientes.some(ing => ing.producto_id === productoFiltroId))
   );
 

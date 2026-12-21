@@ -173,8 +173,8 @@ Paleta de impreso oficial: papel, hoja blanca, una tinta de formulario verde y t
 - **Tinta Secundaria** (tinta-2): descripciones, ayudas, migas, texto de pestañas inactivas (7:1 sobre blanco).
 - **Regla** (regla): bordes entre campos, separadores del cajetín, borde de botones secundarios.
 - **Regla Fina** (regla-fina): líneas entre renglones de tabla.
-- **Caja** (caja): borde de las casillas de la hoja IPV, hover del botón secundario y barras de desplazamiento.
-- **Caja de Campo** (caja-campo): borde de los campos de formulario y casillas de selección; llega a 3:1 sobre el papel. Las casillas de la hoja IPV conservan el claro para no recargarla.
+- **Caja** (caja): hover del botón secundario y barras de desplazamiento.
+- **Caja de Campo** (caja-campo): borde de los campos de formulario, casillas de selección y casillas de la hoja IPV; llega a 3:1 sobre el papel y la hoja.
 - **Gris de Cero** (cero): ceros de la hoja, número de renglón y unidad del ingrediente. Pesa menos que una cifra real y mantiene 4,5:1 sobre las celdas calculadas.
 - **Gris de Columna** (col-n): números de columna (1)…(8) sobre la cabecera.
 
@@ -274,18 +274,29 @@ Impresos y firmes: rectángulos de 36px con borde de 1px, texto semibold de 14px
 ### Hoja IPV (componente firma)
 - **Cabecera de columna:** etiqueta estrecha en verde sobre verde velado, con el número de columna (1)…(8) en gris de columna encima y, en las calculadas, la fórmula en negro 600 a anchura 90 % y sin mayúsculas debajo. Cabecera fija al desplazar.
 - **Renglón:** 36px; número de renglón con dos cifras (01, 02…) en gris de cero a 12px; ingrediente en 600 con su unidad en minúsculas a 12px en el mismo gris, recortado con puntos suspensivos y fijo a la izquierda. En el teléfono, la diferencia (8) queda además fija a la derecha.
-- **Celda editable:** caja de 92×28px con borde caja, cifra alineada a la derecha, seguida de un botón de comentario de 24px (contorno en verde gris; lleno en verde cuando ya tiene comentario). Al entrar se selecciona la cifra; se confirma al salir de cualquier forma y las columnas (7) y (8) se recalculan en el servidor. Las flechas mueven en las cuatro direcciones como en una hoja de cálculo (Enter o ↓ bajan, ↑ sube, ← y → van a la casilla editable anterior o siguiente del renglón; mientras se escribe, ← y → recorren el texto y solo saltan en su borde), Esc deshace lo escrito y Alt+C abre el comentario (el botón queda fuera del orden de Tab).
+- **Celda editable:** caja de 92×28px con borde caja-campo, cifra alineada a la derecha, seguida de un botón de comentario de 24px (contorno en verde gris; lleno en verde cuando ya tiene comentario). Al entrar se selecciona la cifra; se confirma al salir de cualquier forma y las columnas (7) y (8) se recalculan en el servidor. Las flechas mueven en las cuatro direcciones como en una hoja de cálculo (Enter o ↓ bajan, ↑ sube, ← y → van a la casilla editable anterior o siguiente del renglón; mientras se escribe, ← y → recorren el texto y solo saltan en su borde), Esc deshace lo escrito y Alt+C abre el comentario (el botón queda fuera del orden de Tab).
 - **Sello de estado:** recuadro de 2px en currentColor con texto en mayúsculas estrechas: «Nueva» (el día no tiene hoja guardada), «Sin guardar» (en ámbar, hay cambios) o «Guardada», con «a las hh:mm» debajo tras guardar en la visita. Mientras se abre la hoja dice «Abriendo…» sin recuadro.
 - **Celda calculada:** fondo verde velado, cifra en negro; la leyenda "Calculado automáticamente" con su muestra cuadrada explica el código.
 - **Diferencia:** rojo 700 si falta, azul 700 si sobra, gris de cero si es cero.
-- **Avisos flotantes:** abajo a la derecha, para no tapar el cajetín ni el sello.
+- **Avisos flotantes:** abajo a la derecha, para no tapar el cajetín ni el sello. Los errores se quedan hasta cerrarlos; las advertencias duran 10 s.
+- **Área sin productos:** en vez de las cabeceras vacías, una frase y el enlace a «Modelos de área».
 - **Casillas marcadas:** rojo (cifra rechazada, hasta escribir una válida) y ámbar con fondo suave (inicio que no coincide con el cierre del día anterior).
 
 ### Avisos
 Franja con borde de 1px, icono de 18px a la izquierda y texto negro: error (rojo sobre rojo suave), aviso (ámbar sobre ámbar suave), éxito (verde sobre verde velado), información (regla sobre blanco).
 
 ### Diálogos
-Hoja blanca con borde verde, cabecera separada por regla de tinta, cuerpo desplazable y pie de acciones sobre papel con regla neutra. Entrada con fundido y ligero zoom.
+Hoja blanca con borde verde, cabecera separada por regla de tinta, cuerpo desplazable y pie de acciones sobre papel con regla neutra. Entrada con fundido y ligero zoom. Se centran sin `translate`, para que lo que se arrastra dentro siga al puntero.
+
+### Cambios sin guardar
+Toda pantalla que edite pregunta antes de perder algo (menú, Atrás, recargar o cerrar la ventana), con `utils/cambiosSinGuardar.js`.
+
+### Movimiento
+Poco y con un motivo; las funciones están en `utils/movimiento.js`.
+- **Casilla calculada que cambia** por algo que se hizo en la hoja: tinte que se desvanece en 900 ms. Nada destella al abrir un día, cambiar de área o buscar.
+- **Sello «Guardada»:** al guardar, se estampa (280 ms). Con «reducir movimiento», solo aparece.
+- **Avisos flotantes:** entran subiendo 4px (200 ms) y salen fundiéndose (150 ms).
+- **Modelos de área:** al agregar, se dice en qué renglón quedó y el renglón se tiñe; la vista no se mueve del buscador.
 
 ## Do's and Don'ts
 

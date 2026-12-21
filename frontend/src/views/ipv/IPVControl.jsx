@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ChevronRight, FileText, History, Layers } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -10,12 +10,32 @@ import ModeloIPV from './ModeloIPV';
 import IPVRegistrosList from './IPVRegistrosList';
 import ipvApi from '../../api/ipvApi';
 import { formatDateAyer, formatDateEs } from '../../utils/date';
+import { GuardaSalida } from '../../utils/cambiosSinGuardar';
+import { useConfirm } from '../../contexts/ConfirmContext';
 
 function IPVControl() {
     const navigate = useNavigate();
     const { fecha, setFecha, inventario, loading, error, existeRegistro, handleCargarDatos } = useIPV();
 
-    const [showModeloModal, setShowModeloModal] = useState(false);
+    const confirmar = useConfirm();
+    const [searchParams, setSearchParams] = useSearchParams();
+    // «?modelos=1» llega desde una hoja con un área sin productos.
+    const [showModeloModal, setShowModeloModal] = useState(() => searchParams.has('modelos'));
+    useEffect(() => {
+        if (searchParams.has('modelos')) setSearchParams({}, { replace: true });
+    }, [searchParams, setSearchParams]);
+    // Áreas del diálogo con cambios sin guardar.
+    const [modelosSinGuardar, setModelosSinGuardar] = useState([]);
+    const permitirSalirRef = useRef(null);
+
+    const cerrarModelos = async () => {
+        if (modelosSinGuardar.length && !(await confirmar(
+            `Hay cambios sin guardar en ${modelosSinGuardar.join(', ')}. ¿Cerrar de todas formas?`,
+            { detalle: 'El modelo quedará como estaba.', confirmLabel: 'Cerrar sin guardar' }
+        ))) return;
+        setModelosSinGuardar([]);
+        setShowModeloModal(false);
+    };
     const [showRegistrosListModal, setShowRegistrosListModal] = useState(false);
     const [registros, setRegistros] = useState([]);
     const [registrosLoading, setRegistrosLoading] = useState(true);
@@ -186,15 +206,17 @@ function IPVControl() {
                 </section>
             </div>
 
+            <GuardaSalida hay={showModeloModal && modelosSinGuardar.length > 0} permitirRef={permitirSalirRef} />
+
             <Modal
                 abierto={showModeloModal}
-                onCerrar={() => setShowModeloModal(false)}
+                onCerrar={cerrarModelos}
                 titulo="Modelos de área"
                 descripcion="Qué productos aparecen en la hoja de cada área, y en qué orden."
                 ancho="xl"
-                pie={<Button variant="secondary" onClick={() => setShowModeloModal(false)}>Cerrar</Button>}
+                pie={<Button variant="secondary" onClick={cerrarModelos}>Cerrar</Button>}
             >
-                <ModeloIPV />
+                <ModeloIPV onSinGuardar={setModelosSinGuardar} />
             </Modal>
 
             <Modal

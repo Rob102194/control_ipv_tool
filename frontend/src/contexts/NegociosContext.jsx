@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/app';
 import negocioApi from '../api/negocioApi';
-import { hayCambiosSinGuardar } from '../utils/cambiosSinGuardar';
+import { descartarCambios, hayCambiosSinGuardar } from '../utils/cambiosSinGuardar';
 import { useConfirm } from './ConfirmContext';
 import { useToast } from './ToastContext';
 
@@ -15,6 +15,8 @@ export const nombreVisible = (negocio) => negocio.nombre || 'Negocio sin nombre'
 // Se recarga la página entera, no solo los datos: así no queda en memoria nada
 // del otro negocio (listas, formularios, el id que se envía en cada petición).
 function recargarDesdeInicio() {
+    // Ya se preguntó (o la pantalla es de otro negocio y no puede guardar).
+    descartarCambios();
     // Las posiciones de scroll guardadas son de las listas del otro negocio.
     Object.keys(sessionStorage)
         .filter((clave) => clave.includes('-scroll:'))
@@ -57,7 +59,7 @@ export function NegociosProvider({ children }) {
     const cambiar = useCallback(async (negocio) => {
         if (hayCambiosSinGuardar()) {
             const ok = await confirmar(
-                `Tienes cambios sin guardar en esta hoja y se perderán al abrir «${nombreVisible(negocio)}». ¿Continuar?`,
+                `Tienes cambios sin guardar en esta pantalla y se perderán al abrir «${nombreVisible(negocio)}». ¿Continuar?`,
                 { confirmLabel: 'Cambiar sin guardar' }
             );
             if (!ok) return;

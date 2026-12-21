@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
 import { Check, GripVertical, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -8,8 +8,12 @@ import ipvApi from '../../api/ipvApi';
 import * as productoApi from '../../api/productoApi';
 import areaApi from '../../api/areaApi';
 import { useToast } from '../../contexts/ToastContext';
+import { destellar } from '../../utils/movimiento';
 
-const ModeloIPV = () => {
+// Orden y productos de un modelo, para saber si cambió respecto a lo guardado.
+const huella = (modelo) => [...(modelo || [])].sort((a, b) => a.orden - b.orden).map(p => p.id).join();
+
+const ModeloIPV = ({ onSinGuardar }) => {
     const showToast = useToast();
     const [areas, setAreas] = useState([]);
     const [productos, setProductos] = useState([]);
@@ -19,6 +23,20 @@ const ModeloIPV = () => {
     const [saving, setSaving] = useState(false);
     const [loadError, setLoadError] = useState('');
     const [saveError, setSaveError] = useState('');
+    // Modelos tal como están en el servidor.
+    const [guardados, setGuardados] = useState({});
+
+    // El producto recién agregado va al final de la lista, que puede no verse:
+    // se dice en qué renglón quedó, sin mover la vista del buscador.
+    const [agregado, setAgregado] = useState(null);
+    const [recien, setRecien] = useState(null);
+    const listaRef = useRef(null);
+    useEffect(() => {
+        if (!recien) return;
+        const fila = listaRef.current?.querySelector(`[data-producto="${CSS.escape(recien)}"]`);
+        fila?.querySelectorAll('td').forEach(destellar);
+        setRecien(null);
+    }, [recien]);
 
     const cargarDatos = async () => {
         try {
@@ -40,6 +58,7 @@ const ModeloIPV = () => {
                 }));
             }
             setModelos(modelosConOrden);
+            setGuardados(modelosConOrden);
         } catch (err) {
             console.error(err);
             setLoadError('Error al cargar los datos iniciales.');
@@ -52,18 +71,27 @@ const ModeloIPV = () => {
         cargarDatos();
     }, []);
 
+    const sinGuardar = areas.filter(a => huella(modelos[a.id]) !== huella(guardados[a.id]));
+    const nombres = sinGuardar.map(a => a.nombre).join('\n');
+    useEffect(() => { onSinGuardar?.(nombres ? nombres.split('\n') : []); }, [nombres, onSinGuardar]);
+
     const handleSelectArea = (area) => {
         setSelectedArea(area);
+        setAgregado(null);
     };
 
     const handleAddProducto = (productoId, producto) => {
         if (producto) {
             const areaId = selectedArea.id;
             const currentModel = modelos[areaId] || [];
-            if (!currentModel.find(p => p.id === producto.id)) {
+            const ya = currentModel.some(p => p.id === producto.id);
+            setAgregado({ id: producto.id, ya });
+            if (!ya) {
                 const newModel = [...currentModel, { id: producto.id, orden: currentModel.length }];
                 setModelos(prev => ({ ...prev, [areaId]: newModel }));
             }
+            // Si ya estaba, enseña dónde.
+            setRecien(producto.id);
         }
     };
 
@@ -76,7 +104,19 @@ const ModeloIPV = () => {
         setModelos(prev => ({ ...prev, [areaId]: newModel }));
     };
 
-    const handleOnDragEnd = (result) => {
+    const nombreDe = (arrastrado) => getProductoNombre(arrastrado.draggableId.slice(selectedArea.id.length + 1));
+
+    // Lo que oye un lector de pantalla al arrastrar; sin esto, en inglés.
+    const alEmpezar = (inicio, { announce }) =>
+        announce(`Has cogido ${nombreDe(inicio)}, renglón ${inicio.source.index + 1}. Muévelo con las flechas y suéltalo con la barra espaciadora.`);
+    const alMover = (paso, { announce }) => announce(paso.destination
+        ? `${nombreDe(paso)}, renglón ${paso.destination.index + 1}.`
+        : `${nombreDe(paso)} está fuera de la lista.`);
+
+    const handleOnDragEnd = (result, { announce }) => {
+        announce(result.reason === 'CANCEL' || !result.destination
+            ? `Movimiento cancelado. ${nombreDe(result)} vuelve al renglón ${result.source.index + 1}.`
+            : `${nombreDe(result)} soltado en el renglón ${result.destination.index + 1}.`);
         if (!result.destination) return;
         const areaId = selectedArea.id;
         const items = Array.from(modelos[areaId]);
@@ -91,11 +131,11 @@ const ModeloIPV = () => {
         if (!selectedArea) return;
         setSaving(true);
         setSaveError('');
+        const areaId = selectedArea.id;
+        const productosDelArea = modelos[areaId] || [];
         try {
-            await ipvApi.guardarModelo({
-                area_id: selectedArea.id,
-                productos: modelos[selectedArea.id] || []
-            });
+            await ipvApi.guardarModelo({ area_id: areaId, productos: productosDelArea });
+            setGuardados(prev => ({ ...prev, [areaId]: productosDelArea }));
             showToast('¡Modelo guardado con éxito!');
         } catch (err) {
             console.error(err);
@@ -122,6 +162,8 @@ const ModeloIPV = () => {
 
     const modelo = selectedArea ? (modelos[selectedArea.id] || []).sort((a, b) => a.orden - b.orden) : [];
 
+    const renglon = modelo.findIndex(p => p.id === agregado?.id) + 1;
+
     return (
         <div className="grid grid-cols-1 gap-6 md:grid-cols-[240px_minmax(0,1fr)]">
             <div>
@@ -141,7 +183,12 @@ const ModeloIPV = () => {
                                     isActive ? 'bg-form font-semibold text-white' : 'hover:bg-form-suave'
                                 )}
                             >
-                                <span className="truncate">{area.nombre}</span>
+                                <span className="min-w-0 flex-1 truncate">{area.nombre}</span>
+                                {sinGuardar.includes(area) && (
+                                    <span className={cn('ml-2 shrink-0 text-[12px] font-semibold', isActive ? 'text-white' : 'text-aviso')}>
+                                        sin guardar
+                                    </span>
+                                )}
                             </button>
                         );
                     })}
@@ -161,16 +208,24 @@ const ModeloIPV = () => {
                             aria-label="Agregar producto al modelo"
                             fijo
                         />
-                        <div className="mt-3 border border-regla">
+                        <p role="status" className="mt-1 min-h-5 text-[13px] text-tinta-2">
+                            {renglon > 0 && `${agregado.ya ? 'Ya estaba' : 'Agregado'} en el renglón ${renglon}: ${getProductoNombre(agregado.id)}.`}
+                        </p>
+                        <div ref={listaRef} className="mt-2 border border-regla">
                             <table className="tabla">
                                 <thead>
                                     <tr>
-                                        <th scope="col" className="w-10"><span className="sr-only">Orden</span></th>
+                                        <th scope="col" className="w-20"><span className="sr-only">Orden</span></th>
                                         <th scope="col">Producto</th>
                                         <th scope="col"><span className="sr-only">Acciones</span></th>
                                     </tr>
                                 </thead>
-                                <DragDropContext onDragEnd={handleOnDragEnd}>
+                                <DragDropContext
+                                    onDragStart={alEmpezar}
+                                    onDragUpdate={alMover}
+                                    onDragEnd={handleOnDragEnd}
+                                    dragHandleUsageInstructions="Pulsa la barra espaciadora para coger el producto."
+                                >
                                     <Droppable droppableId="productos">
                                         {(provided) => (
                                             <tbody {...provided.droppableProps} ref={provided.innerRef}>
@@ -185,17 +240,24 @@ const ModeloIPV = () => {
                                                         {(provided, snapshot) => (
                                                             <tr
                                                                 ref={provided.innerRef}
+                                                                data-producto={producto.id}
                                                                 {...provided.draggableProps}
-                                                                {...provided.dragHandleProps}
-                                                                className={cn('cursor-grab bg-hoja', snapshot.isDragging && 'outline outline-form')}
+                                                                // Al arrastrar, el renglón sale de la tabla: sin
+                                                                // `flex` sus columnas perderían el ancho.
+                                                                className={cn('bg-hoja', snapshot.isDragging && 'flex items-center outline outline-form')}
                                                             >
-                                                                <td className="text-[12px] text-form-media">
-                                                                    <span className="inline-flex items-center gap-1">
+                                                                <td className="w-20 text-[12px] text-form-media">
+                                                                    <span
+                                                                        {...provided.dragHandleProps}
+                                                                        role="button"
+                                                                        aria-label={`Mover ${getProductoNombre(producto.id)}`}
+                                                                        className="inline-flex h-7 cursor-grab items-center gap-1 px-1"
+                                                                    >
                                                                         <GripVertical className="size-3.5" aria-hidden="true" />
                                                                         {String(index + 1).padStart(2, '0')}
                                                                     </span>
                                                                 </td>
-                                                                <td className="font-semibold">{getProductoNombre(producto.id)}</td>
+                                                                <td className="w-full font-semibold">{getProductoNombre(producto.id)}</td>
                                                                 <td className="w-[1%] text-right">
                                                                     <Button
                                                                         variant="destructive-outline"
@@ -216,7 +278,7 @@ const ModeloIPV = () => {
                                 </DragDropContext>
                             </table>
                         </div>
-                        <p className="mt-2 text-[13px] text-tinta-2">Arrastra los renglones para cambiar el orden en la hoja.</p>
+                        <p className="mt-2 text-[13px] text-tinta-2">Arrastra por el número para cambiar el orden en la hoja.</p>
                         <BotonAccion
                             className="mt-4"
                             ocupado={saving}

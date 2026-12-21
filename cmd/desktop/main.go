@@ -19,6 +19,7 @@ import (
 	"log/slog"
 	"net/http"
 	"path/filepath"
+	"sync/atomic"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -61,6 +62,10 @@ func main() {
 	// appboot.New para que la clausura de ElegirCarpeta pueda cerrarla por
 	// referencia: appboot no sabe nada de Wails, solo invoca esta función.
 	var ctxRef context.Context
+
+	// La pantalla avisa (utils/cambiosSinGuardar.js) de si hay algo sin
+	// guardar: cerrar la ventana no dispara beforeunload en el webview.
+	var sinGuardar atomic.Bool
 
 	app, err := abrir(cfg, logger, appboot.Options{
 		SPA: web.Handler(),
@@ -113,6 +118,29 @@ func main() {
 		OnStartup: func(ctx context.Context) {
 			ctxRef = ctx
 			logger.Info("escritorio listo", "datos", app.candado)
+			wruntime.EventsOn(ctx, "cambios-sin-guardar", func(datos ...interface{}) {
+				sinGuardar.Store(len(datos) > 0 && datos[0] == true)
+			})
+		},
+		OnBeforeClose: func(ctx context.Context) bool {
+			if !sinGuardar.Load() {
+				return false
+			}
+			const cerrar = "Cerrar sin guardar"
+			// Windows y Linux ignoran Buttons y responden "Yes" o "No".
+			respuesta, err := wruntime.MessageDialog(ctx, wruntime.MessageDialogOptions{
+				Type:          wruntime.QuestionDialog,
+				Title:         "Cambios sin guardar",
+				Message:       "Hay cambios sin guardar y se perderán. ¿Cerrar de todas formas?",
+				Buttons:       []string{"Seguir editando", cerrar},
+				DefaultButton: "Seguir editando",
+				CancelButton:  "Seguir editando",
+			})
+			if err != nil {
+				logger.Error("no se pudo preguntar antes de cerrar", "err", err)
+				return false
+			}
+			return respuesta != cerrar && respuesta != "Yes"
 		},
 		OnShutdown: func(context.Context) {
 			_ = app.cerrar()

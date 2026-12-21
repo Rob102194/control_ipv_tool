@@ -130,7 +130,11 @@ la `App` del negocio abierto y la sustituye en caliente. Al tocar esa zona:
   reutilizaba la respuesta anterior (Chrome no, así que ahí no se nota).
 - En el frontend, cambiar de negocio recarga la página entera
   (`contexts/NegociosContext.jsx`). Una pantalla con edición que se pierda al
-  recargar debe usar `utils/cambiosSinGuardar.js`.
+  recargar debe usar `utils/cambiosSinGuardar.js`: `useCambiosSinGuardar` (cambio
+  de negocio, recargar, cerrar la ventana) y `useAvisoAlSalir` o `<GuardaSalida>`
+  (menú y Atrás; el router admite un solo bloqueo a la vez). El cierre de la
+  ventana de escritorio lo pregunta `cmd/desktop` (`OnBeforeClose`), avisado por
+  el evento `cambios-sin-guardar`.
 
 La página `/configuracion` del frontend es el único lugar pensado para vivir
 todos los ajustes de la app (hoy: negocios y su nombre, carpeta de backups) —

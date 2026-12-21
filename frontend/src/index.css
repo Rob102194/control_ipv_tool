@@ -371,7 +371,7 @@
     font-variant-numeric: tabular-nums;
     color: var(--tinta);
     background: var(--hoja);
-    border: 1px solid var(--caja);
+    border: 1px solid var(--caja-campo);
     border-radius: 1px;
   }
   .celda-input:hover { border-color: var(--tinta-form-media); }
@@ -413,9 +413,25 @@
   }
 }
 
+/* Ventana baja o zoom al 200 %: la barra deja de estar fija y la tabla ocupa
+   toda la ventana al desplazar la página. */
+@media (max-height: 600px) {
+  body:has(#panel-area) header { position: static; }
+  .pagina-hoja { height: auto !important; }
+  #panel-area { flex: none; height: calc(100dvh - 24px); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  /* El indicador de carga sigue girando, despacio: sin él no se sabe si la app
+     está trabajando. */
+  .animate-spin {
+    animation-duration: 1.5s !important;
+    animation-iteration-count: infinite !important;
   }
 }

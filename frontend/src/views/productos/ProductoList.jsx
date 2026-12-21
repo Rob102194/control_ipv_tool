@@ -3,17 +3,21 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { Download, History, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Aviso, Cargando, Encabezado, Modal, Pagina, Selector } from '@/components/app';
+import { Aviso, Cargando, Encabezado, Modal, Pagina, Selector, Spinner } from '@/components/app';
 import TablaHistorial from '@/components/TablaHistorial';
 // Importaciones de la API de productos
 import { obtenerProductos, eliminarProducto, exportarProductos, importarProductos } from '../../api/productoApi';
 import { obtenerHistorial } from '../../api/historialApi';
 import { useScrollRestore } from '../../hooks/useScrollRestore';
 import { useConfirm } from '../../contexts/ConfirmContext';
+import { useToast } from '../../contexts/ToastContext';
+import { motivoDe, normalizar } from '../../utils/texto';
 
 // Componente para mostrar la lista de productos
 const ProductoList = () => {
   const confirmar = useConfirm();
+  const showToast = useToast();
+  const [importando, setImportando] = useState(false);
   // Búsqueda y orden viven en la URL (no en useState): al entrar a editar un
   // producto y volver, React Router desmonta y remonta este componente, y un
   // useState perdería el filtro elegido. Con la URL como fuente de verdad,
@@ -98,15 +102,22 @@ const ProductoList = () => {
 
   // Maneja la importación de productos desde Excel
   const handleImportar = async (event) => {
-    const file = event.target.files[0];
-    if (file) {
-      try {
-        await importarProductos(file);
-        cargarProductos(); // Recarga la lista después de importar
-      } catch (err) {
-        setError('Error al importar los productos');
-        console.error(err);
-      }
+    const input = event.target;
+    const file = input.files[0];
+    if (!file) return;
+    setImportando(true);
+    setError('');
+    try {
+      const { data } = await importarProductos(file);
+      showToast(data.message);
+      cargarProductos(); // Recarga la lista después de importar
+    } catch (err) {
+      setError(`No se importó nada. ${motivoDe(err)}`);
+      console.error(err);
+    } finally {
+      setImportando(false);
+      // Para poder volver a elegir el mismo archivo ya corregido.
+      input.value = '';
     }
   };
 
@@ -146,14 +157,16 @@ const ProductoList = () => {
 
   // Filtra los productos basándose en el término de búsqueda
   const productosFiltrados = productos.filter(producto =>
-    producto.nombre.toLowerCase().includes(filtro.toLowerCase())
+    normalizar(producto.nombre).includes(normalizar(filtro))
   );
 
   return (
     <Pagina>
       <Encabezado titulo="Productos" descripcion="Busca, edita y gestiona el catálogo de productos.">
         <Button variant="secondary" onClick={handleExportar}><Download /> Exportar</Button>
-        <Button variant="secondary" onClick={handleImportClick}><Upload /> Importar</Button>
+        <Button variant="secondary" onClick={handleImportClick} disabled={importando}>
+          {importando ? <><Spinner label="Importando…" /> Importando…</> : <><Upload /> Importar</>}
+        </Button>
         <Button variant="secondary" onClick={handleShowHistory}><History /> Historial</Button>
         <input
           type="file"

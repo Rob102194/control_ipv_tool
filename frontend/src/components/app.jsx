@@ -1,6 +1,8 @@
 import React, { cloneElement, isValidElement, useId, useState } from 'react';
 import { Check, ChevronsUpDown, Loader2, X, AlertTriangle, CircleCheck, Info, OctagonX } from 'lucide-react';
+import { defaultFilter } from 'cmdk';
 import { cn } from '@/lib/utils';
+import { normalizar } from '@/utils/texto';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -155,7 +157,9 @@ export function Modal({ abierto, onCerrar, titulo, descripcion, ancho = 'md', pi
   return (
     <Dialog open={abierto} onOpenChange={(v) => { if (!v) onCerrar?.(); }}>
       <DialogContent
-        className={cn('flex max-h-[calc(100vh-4rem)] flex-col gap-0 p-0', anchos[ancho])}
+        // Centrado sin `translate`: con él, lo que se arrastra dentro (Modelos
+        // de área) se coloca respecto al diálogo y salta lejos del puntero.
+        className={cn('inset-0 m-auto flex h-fit max-h-[calc(100vh-4rem)] translate-none! flex-col gap-0 p-0', anchos[ancho])}
         onCloseAutoFocus={(e) => {
           if (focoAlCerrar?.current) {
             e.preventDefault();
@@ -222,7 +226,8 @@ export function Combobox({
           </button>
         </PopoverTrigger>
         <PopoverContent className="w-(--radix-popover-trigger-width) min-w-[260px] p-0" align="start">
-          <Command>
+          {/* Busca sin importar tildes: «azucar» encuentra «AZÚCAR». */}
+          <Command filter={(_, busqueda, [etiqueta]) => defaultFilter(normalizar(etiqueta), normalizar(busqueda))}>
             <CommandInput placeholder={placeholder} />
             <CommandList>
               <CommandEmpty>{vacio}</CommandEmpty>
@@ -230,7 +235,8 @@ export function Combobox({
                 {opciones.map((o) => (
                   <CommandItem
                     key={o.id}
-                    value={`${etiquetaDe(o)} ${o.id}`}
+                    value={o.id}
+                    keywords={[etiquetaDe(o)]}
                     onSelect={() => {
                       onChange(o.id, o);
                       setAbierto(false);

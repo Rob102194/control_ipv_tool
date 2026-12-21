@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Aviso, BotonAccion, Campo, Cargando, Encabezado, Pagina, Selector } from '@/components/app';
 // Importaciones de la API de productos
 import { obtenerProductoPorId, actualizarProducto, crearProducto } from '../../api/productoApi';
+import { GuardaSalida } from '../../utils/cambiosSinGuardar';
 
 // Lista de unidades de medida disponibles. "unidades" es la etiqueta
 // canónica para ítems contables (bebidas, platos, etc.); "u" quedó
@@ -52,6 +53,9 @@ const ProductoForm = ({ onProductoCreado }) => {
     unidad_medida: unidadesMedida[0]
   });
   const [loading, setLoading] = useState(false);
+  // Lo que hay guardado, para preguntar antes de salir con cambios.
+  const [inicial, setInicial] = useState(producto);
+  const permitirSalirRef = useRef(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -67,10 +71,12 @@ const ProductoForm = ({ onProductoCreado }) => {
     try {
       setLoading(true);
       const response = await obtenerProductoPorId(id);
-      setProducto({
+      const cargado = {
         ...response.data,
         unidad_medida: normalizarUnidad(response.data.unidad_medida),
-      });
+      };
+      setProducto(cargado);
+      setInicial(cargado);
       setError('');
     } catch (err) {
       setError('Error al cargar el producto');
@@ -109,6 +115,7 @@ const ProductoForm = ({ onProductoCreado }) => {
       } else {
         // navigate(-1) (no to('/productos')) para volver exactamente a la
         // URL de origen, con su búsqueda/orden tal como se dejaron.
+        permitirSalirRef.current?.();
         navigate(-1);
       }
     } catch (err) {
@@ -186,6 +193,10 @@ const ProductoForm = ({ onProductoCreado }) => {
         migas={<><Link to="/productos" className="hover:text-form hover:underline">Productos</Link> / {id ? 'Editar' : 'Nuevo'}</>}
       />
       {error && <Aviso>{error}</Aviso>}
+      <GuardaSalida
+        hay={producto.nombre !== inicial.nombre || producto.unidad_medida !== inicial.unidad_medida}
+        permitirRef={permitirSalirRef}
+      />
       <div className="hoja px-6 py-5">{formulario}</div>
     </Pagina>
   );

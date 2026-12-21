@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { Check, PackagePlus, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -10,9 +10,23 @@ import { Formik } from 'formik';
 import * as Yup from 'yup';
 // Importaciones de la API
 import recetaApi from '../../api/recetaApi';
+import { paraEditar } from '../../utils/numero';
 import * as productoApi from '../../api/productoApi';
 import areaApi from '../../api/areaApi';
 import ProductoForm from '../productos/ProductoForm';
+import { GuardaSalida } from '../../utils/cambiosSinGuardar';
+
+// Cantidad por receta: con coma o punto y los decimales que hagan falta. No se
+// redondea, para no cambiar al guardar una receta que ya los tenga.
+const aNumero = (texto) => Number(String(texto).trim().replace(',', '.'));
+const errorDeCantidad = (texto) => {
+  const t = String(texto ?? '').trim();
+  if (!t) return null; // lo dice `required`
+  // «1.000» puede ser mil o uno: no se adivina (igual que en la hoja).
+  if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(t)) return 'Escríbela sin punto de miles, o con coma decimal';
+  if (!/^(\d+([.,]\d*)?|[.,]\d+)$/.test(t)) return 'Escribe un número, por ejemplo 0,25';
+  return aNumero(t) > 0 ? null : 'La cantidad debe ser mayor que 0';
+};
 
 // Esquema de validación con Yup para el formulario de recetas
 const recetaSchema = Yup.object().shape({
@@ -22,7 +36,12 @@ const recetaSchema = Yup.object().shape({
     Yup.object().shape({
       producto_id: Yup.string().required('Seleccione un producto'),
       area_id: Yup.string().required('Seleccione un área'),
-      cantidad: Yup.number().min(0.01, 'La cantidad debe ser mayor a 0').required('Ingrese la cantidad')
+      cantidad: Yup.string()
+        .required('Ingrese la cantidad')
+        .test('cantidad', function (valor) {
+          const motivo = errorDeCantidad(valor);
+          return motivo ? this.createError({ message: motivo }) : true;
+        })
     })
   )
 });
@@ -40,6 +59,7 @@ const RecetaForm = () => {
   const [productos, setProductos] = useState([]); // Lista de productos para los select
   const [areas, setAreas] = useState([]); // Lista de áreas para los select
   const [showProductoModal, setShowProductoModal] = useState(false);
+  const permitirSalirRef = useRef(null);
 
   // Efecto para cargar datos necesarios (productos, áreas y la receta si se edita)
   useEffect(() => {
@@ -59,7 +79,8 @@ const RecetaForm = () => {
           const recetaRes = await recetaApi.obtenerPorId(id);
           setInitialValues({
             ...recetaRes.data,
-            ingredientes: recetaRes.data.ingredientes || []
+            ingredientes: (recetaRes.data.ingredientes || [])
+              .map(i => ({ ...i, cantidad: paraEditar(i.cantidad) }))
           });
         }
       } catch (err) {
@@ -95,16 +116,22 @@ const RecetaForm = () => {
     setSaving(true);
     setError('');
     
+    const datos = {
+      ...values,
+      ingredientes: values.ingredientes.map(i => ({ ...i, cantidad: aNumero(i.cantidad) })),
+    };
+
     try {
       if (id) {
         // Actualiza la receta si existe un ID
-        await recetaApi.actualizar(id, values);
+        await recetaApi.actualizar(id, datos);
       } else {
         // Crea una nueva receta si no hay ID
-        await recetaApi.crear(values);
+        await recetaApi.crear(datos);
       }
       // navigate(-1) (no to('/recetas')) para volver exactamente a la URL de
       // origen, con su búsqueda/orden/filtro tal como se dejaron.
+      permitirSalirRef.current?.();
       navigate(-1);
     } catch (err) {
       // Muestra el mensaje de error específico del backend si está disponible
@@ -136,8 +163,9 @@ const RecetaForm = () => {
         onSubmit={handleSubmit}
         enableReinitialize // Permite que el formulario se reinicialice si `initialValues` cambia
       >
-        {({ values, errors, touched, handleChange, handleSubmit, setFieldValue }) => (
+        {({ values, errors, touched, dirty, handleChange, handleSubmit, setFieldValue }) => (
           <form onSubmit={handleSubmit} noValidate>
+            <GuardaSalida hay={dirty} permitirRef={permitirSalirRef} />
             <div className="hoja mb-6 flex flex-wrap items-end gap-6 px-6 py-5">
               <Campo etiqueta="Nombre" error={touched.nombre && errors.nombre} className="min-w-[260px] flex-1">
                 {({ id: campoId, invalid }) => (
@@ -161,7 +189,7 @@ const RecetaForm = () => {
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => setFieldValue('ingredientes', [...values.ingredientes, { id: crypto.randomUUID(), producto_id: '', area_id: '', cantidad: 1 }])}
+                  onClick={() => setFieldValue('ingredientes', [...values.ingredientes, { id: crypto.randomUUID(), producto_id: '', area_id: '', cantidad: '1' }])}
                 >
                   <Plus /> Agregar ingrediente
                 </Button>
@@ -177,7 +205,7 @@ const RecetaForm = () => {
             )}
 
             <div className="hoja mb-6">
-              <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_120px_36px] gap-3 border-b border-form bg-form-suave px-4 py-2">
+              <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_120px_36px] gap-3 border-b border-form bg-form-suave px-4 py-2 max-sm:hidden">
                 <span className="etiqueta">Producto</span>
                 <span className="etiqueta">Área</span>
                 <span className="etiqueta text-right">Cantidad</span>
@@ -194,10 +222,10 @@ const RecetaForm = () => {
                 const errCantidad = errorDe(touched, errors, index, 'cantidad');
                 return (
                   <div
-                    className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_120px_36px] items-start gap-3 border-b border-regla-fina px-4 py-2.5 last:border-b-0"
+                    className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_120px_36px] items-start gap-3 border-b border-regla-fina px-4 py-2.5 last:border-b-0 max-sm:grid-cols-[minmax(0,1fr)_96px_36px]"
                     key={ing.id ?? index}
                   >
-                    <div>
+                    <div className="max-sm:col-span-3">
                       <Combobox
                         opciones={productos}
                         value={ing.producto_id}
@@ -227,9 +255,9 @@ const RecetaForm = () => {
                     </div>
                     <div>
                       <Input
-                        type="number"
-                        step="0.01"
-                        min="0.01"
+                        type="text"
+                        inputMode="decimal"
+                        autoComplete="off"
                         name={`ingredientes.${index}.cantidad`}
                         value={ing.cantidad}
                         onChange={handleChange}
