@@ -14,6 +14,11 @@ function ComentarioCelda({ comment, label, onChange, abierto, onAbrir, onCerrar,
     const atajo = enTab ? '' : ' (Alt+C)';
     // Sin casilla a la que volver, el foco vuelve al propio botón.
     const botonRef = useRef(null);
+    // El diálogo se monta la primera vez que se abre: con uno por casilla, los
+    // cientos de diálogos cerrados hacían lento cambiar de área y buscar. Se
+    // queda montado después, para que se cierre con su animación.
+    const usado = useRef(false);
+    if (abierto) usado.current = true;
     return (
         <>
             <button
@@ -34,17 +39,19 @@ function ComentarioCelda({ comment, label, onChange, abierto, onAbrir, onCerrar,
             >
                 {comment ? <MessageSquareText className="size-3.5" /> : <MessageSquare className="size-3.5" />}
             </button>
-            <CommentModal
-                show={abierto}
-                onHide={onCerrar}
-                onSave={(text) => onChange(text)}
-                onDelete={() => onChange('')}
-                comment={comment}
-                label={label}
-                contexto={contexto}
-                ejemplo={ejemplo}
-                focoAlCerrar={focoAlCerrar || botonRef}
-            />
+            {usado.current && (
+                <CommentModal
+                    show={abierto}
+                    onHide={onCerrar}
+                    onSave={(text) => onChange(text)}
+                    onDelete={() => onChange('')}
+                    comment={comment}
+                    label={label}
+                    contexto={contexto}
+                    ejemplo={ejemplo}
+                    focoAlCerrar={focoAlCerrar || botonRef}
+                />
+            )}
         </>
     );
 }
