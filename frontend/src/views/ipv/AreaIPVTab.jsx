@@ -57,7 +57,7 @@ function CeldaDiferencia({ item, nombre, onCommentChange }) {
         .map(([campo]) => ETIQUETA_CAMPO[campo] || campo);
     const mostrarBoton = tieneDiferencia(item.diferencia) || comentario;
     return (
-        <td className={cn('calc', claseDiferencia(item.diferencia))}>
+        <td className={cn('calc ipv-col-dif', claseDiferencia(item.diferencia))}>
             <div className="flex items-center justify-end gap-1">
                 <span>{fmtDiferencia(item.diferencia)}</span>
                 {mostrarBoton ? (
@@ -118,7 +118,7 @@ function AreaIPVTab({ filas, unidades = {}, cierres, fechaCierre, onItemChange, 
                             {c.formula && <span className="col-f">{c.formula}</span>}
                         </Cabecera>
                     ))}
-                    <Cabecera col={COLUMNA_DIFERENCIA} className="pr-[40px]">
+                    <Cabecera col={COLUMNA_DIFERENCIA} className="ipv-col-dif sm:pr-[40px]">
                         <span className="col-n">(8)</span>
                         Diferencia
                         <span className="col-f">6−7</span>

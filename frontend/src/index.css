@@ -271,8 +271,8 @@
      nombre parecido («… 7 AÑOS» / «… 15 AÑOS»). */
   @media (max-width: 640px) {
     .ipv-tabla td.ipv-col-ing {
-      max-width: 190px;
-      min-width: 190px;
+      max-width: clamp(112px, 100vw - 254px, 150px);
+      min-width: clamp(112px, 100vw - 254px, 150px);
       white-space: normal;
       font-size: 12px;
       line-height: 1.2;
@@ -308,6 +308,22 @@
   .ipv-tabla td.calc {
     background: var(--tinta-form-suave);
     color: var(--tinta);
+  }
+  /* En el teléfono la diferencia (8) queda fija a la derecha: es lo que se
+     consulta mientras se escribe, y está al final de la hoja. */
+  @media (max-width: 640px) {
+    .ipv-tabla .ipv-col-dif {
+      position: sticky;
+      right: 0;
+      z-index: 1;
+      padding-left: 6px;
+      padding-right: 6px;
+      box-shadow: -1px 0 0 var(--regla);
+    }
+    .ipv-tabla thead th.ipv-col-dif {
+      z-index: 3;
+      background: var(--tinta-form-suave);
+    }
   }
   /* Renglón señalado o en el que se escribe: tinte opaco, también en el
      ingrediente fijo (si fuese transparente, al desplazar la tabla las

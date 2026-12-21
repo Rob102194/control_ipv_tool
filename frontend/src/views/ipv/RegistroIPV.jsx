@@ -81,7 +81,7 @@ function PestanasArea({ areas, activa, diferencias, sinExplicarPorArea, onSelecc
     };
 
     return (
-        <div className="relative -mb-px min-w-0 flex-1">
+        <div className="relative -mb-px min-w-0 flex-1 max-sm:basis-full">
             <div ref={listaRef} role="tablist" aria-label="Áreas" className="flex overflow-x-auto" onKeyDown={onKeyDown}>
                 {areas.map((areaNombre, i) => {
                     const sel = areaNombre === activa;
@@ -653,7 +653,7 @@ function RegistroIPV() {
                 </div>
 
                 {areas.length > 0 && (
-                    <div className="flex items-end gap-x-3 border-b border-form pl-2 sm:pl-5 pr-2 sm:pr-4">
+                    <div className="flex items-end gap-x-3 border-b border-form pl-2 sm:pl-5 pr-2 sm:pr-4 max-sm:flex-wrap">
                         <PestanasArea
                             areas={areas}
                             activa={activeArea}
@@ -661,7 +661,7 @@ function RegistroIPV() {
                             sinExplicarPorArea={sinExplicarPorArea}
                             onSeleccionar={seleccionarArea}
                         />
-                        <div className="flex shrink-0 items-center gap-1 py-1.5 sm:gap-2">
+                        <div className="flex shrink-0 items-center gap-1 py-1.5 sm:gap-2 max-sm:ml-auto">
                             {(abriendo || loading) && (
                                 <span className="flex items-center gap-1.5 text-[12.5px] text-tinta-2">
                                     <Spinner label={abriendo ? 'Abriendo la hoja…' : 'Calculando consumo…'} className="text-form" />
@@ -721,7 +721,7 @@ function RegistroIPV() {
                                 >
                                     <ListFilter />
                                     <span className="hidden md:inline">Solo con diferencia</span>
-                                    <span className="md:hidden">{filtro ? filtro.size : nDiferenciasActiva}</span>
+                                    <span className="md:hidden">{filtro ? filtro.size : nDiferenciasActiva} con dif.</span>
                                     <span className="sr-only md:hidden">: solo con diferencia</span>
                                 </Button>
                             )}
@@ -786,7 +786,7 @@ function RegistroIPV() {
                         id="panel-area"
                         role="tabpanel"
                         aria-labelledby={`pestana-${areas.indexOf(activeArea)}`}
-                        className="min-h-[240px] flex-1 scroll-pt-16 overflow-auto"
+                        className="min-h-[240px] flex-1 scroll-pt-16 overflow-auto max-sm:scroll-pr-[116px] max-sm:scroll-pl-[clamp(112px,100vw_-_254px,150px)]"
                     >
                         {busqueda.trim() && filas.length === 0 && (
                             <p className="sticky left-0 border-b border-regla bg-form-suave px-5 py-2 text-[13px] text-tinta-2">
