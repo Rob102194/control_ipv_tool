@@ -450,7 +450,7 @@ function RegistroIPV() {
         try {
             // jsPDF solo se descarga al exportar, no al abrir la hoja.
             const { default: ReporteIPV } = await import('./ReporteIPV');
-            const { blob, nombre } = ReporteIPV({ ...reporteDataFiltrado, borrador: modo === 'borrador' });
+            const { blob, nombre } = ReporteIPV({ ...reporteDataFiltrado, negocio, borrador: modo === 'borrador' });
             const aviso = await guardarArchivo(blob, nombre);
             if (aviso === null) return; // canceló: la vista previa sigue abierta
             if (aviso) showToast(aviso);

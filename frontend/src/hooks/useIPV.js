@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import ipvApi from '../api/ipvApi';
 import { obtenerProductos } from '../api/productoApi';
 import { formatDateLocal } from '../utils/date';
-import { fmtCantidad } from '../utils/numero';
+import { fmtCantidad, fmtDiferencia } from '../utils/numero';
 import { useToast } from '../contexts/ToastContext';
 
 // Cifras del reporte con tres decimales y coma, como en pantalla: los valores
@@ -414,7 +414,7 @@ export const useIPV = () => {
                     if (!reporte.notas[areaNombre]) reporte.notas[areaNombre] = [];
                     for (const [campo, texto] of Object.entries(item.comentarios)) {
                         if (texto && texto.trim()) {
-                            const cantidad = fmt3(item[campo]);
+                            const cantidad = campo === 'diferencia' ? fmtDiferencia(item[campo]) : fmt3(item[campo]);
                             const etiqueta = ETIQUETA_CAMPO[campo] || campo;
                             const nota = `${item.producto_nombre}, ${etiqueta} ${cantidad} ${um}: ${texto}`;
                             reporte.notas[areaNombre].push(nota);
@@ -422,9 +422,11 @@ export const useIPV = () => {
                     }
                 }
 
+                let inicioNoCuadra = false;
                 if (diaAnteriorConRegistro && inventarioAnterior && inventarioAnterior[areaNombre]) {
                     const itemAnterior = inventarioAnterior[areaNombre].find(p => p.producto_id === item.producto_id);
                     if (itemAnterior && item.inicio !== itemAnterior.final_fisico) {
+                        inicioNoCuadra = true;
                         if (!reporte.notas[areaNombre]) reporte.notas[areaNombre] = [];
                         const diffNota = `Diferencia con cierre anterior para ${item.producto_nombre}: Inicio: ${fmt3(item.inicio)}, Cierre anterior: ${fmt3(itemAnterior.final_fisico)}`;
                         reporte.notas[areaNombre].push(diffNota);
@@ -432,9 +434,9 @@ export const useIPV = () => {
                 }
 
                 reporte.areas[areaNombre].push({
-                    producto: item.producto_nombre, um, inicio: fmt3(item.inicio), entradas: fmt3(item.entradas),
+                    producto: item.producto_nombre, um, inicioNoCuadra, inicio: fmt3(item.inicio), entradas: fmt3(item.entradas),
                     consumo: fmt3(item.consumo), merma: fmt3(item.merma), otras_salidas: fmt3(item.otras_salidas),
-                    final_teorico: fmt3(item.final_teorico), final_fisico: fmt3(item.final_fisico), diferencia: fmt3(item.diferencia)
+                    final_teorico: fmt3(item.final_teorico), final_fisico: fmt3(item.final_fisico), diferencia: fmtDiferencia(item.diferencia)
                 });
 
                 if (item.diferencia < 0) {

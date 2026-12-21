@@ -291,6 +291,9 @@ Hoja blanca con borde verde, cabecera separada por regla de tinta, cuerpo despla
 ### Cambios sin guardar
 Toda pantalla que edite pregunta antes de perder algo (menú, Atrás, recargar o cerrar la ventana), con `utils/cambiosSinGuardar.js`.
 
+### Reporte PDF
+La hoja de la pantalla, impresa (`views/ipv/ReporteIPV.jsx`): mismos colores, Archivo (instancias fijas en `assets/fonts/`, con cifras tabulares), banda verde, cajetín con sello y las columnas de `COLUMNAS` en su orden. Primero el resumen y las notas, después una tabla por área. A4 vertical.
+
 ### Movimiento
 Poco y con un motivo; las funciones están en `utils/movimiento.js`.
 - **Casilla calculada que cambia** por algo que se hizo en la hoja: tinte que se desvanece en 900 ms. Nada destella al abrir un día, cambiar de área o buscar.
