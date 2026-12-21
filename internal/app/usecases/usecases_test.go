@@ -353,7 +353,7 @@ func TestImportarVentas_FixturePython(t *testing.T) {
 		t.Fatalf("no debería haber ventas tras el error (rollback), hay %d", len(ventas))
 	}
 
-	if !strings.Contains(ve.Msg, "Fila 6: La cantidad debe ser un número entero (2.5)") {
+	if !strings.Contains(ve.Msg, "Fila 6, PASTA: la cantidad debe ser un número entero, sin decimales (dice 2,5).") {
 		t.Errorf("falta el error de la fila con decimales: %q", ve.Msg)
 	}
 

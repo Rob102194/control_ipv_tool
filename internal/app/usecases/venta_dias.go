@@ -85,15 +85,16 @@ func (s *VentaService) ResumenDias(ctx context.Context, desde, hasta domain.Date
 }
 
 // estadoHoja compara con el mismo criterio que la hoja IPV al abrirla
-// (consumoDistinto en useIPV.js): solo los productos con consumo calculado que
-// están en la hoja, con una tolerancia de media milésima.
+// (consumoDistinto en useIPV.js), con una tolerancia de media milésima. Un
+// producto sin consumo calculado cuenta como cero: si se borraron las ventas que
+// lo gastaban, su consumo guardado ya no sale de ninguna venta.
 func estadoHoja(filas []domain.InventarioDiario, consumo map[domain.ConsumoKey]float64) EstadoHoja {
 	if len(filas) == 0 {
 		return HojaSinGuardar
 	}
 	for _, fila := range filas {
-		c, ok := consumo[domain.ConsumoKey{ProductoID: fila.ProductoID, AreaID: fila.AreaID}]
-		if ok && math.Abs(c-fila.Consumo) > 0.0005 {
+		c := consumo[domain.ConsumoKey{ProductoID: fila.ProductoID, AreaID: fila.AreaID}]
+		if math.Abs(c-fila.Consumo) > 0.0005 {
 			return HojaDesactualizada
 		}
 	}

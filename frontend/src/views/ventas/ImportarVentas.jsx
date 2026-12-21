@@ -4,28 +4,33 @@ import { Check, FileSearch } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Aviso, BotonAccion, Campo, Encabezado, Pagina, Selector, Subtitulo } from '@/components/app';
-import { importVentas, revisarVentas } from '../../api/ventaApi';
+import { descargarEjemploVentas, importVentas, revisarVentas } from '../../api/ventaApi';
 import recetaApi from '../../api/recetaApi';
-import { esFechaISO, formatDateEs, formatDateLocal } from '../../utils/date';
-import { useCambiosSinGuardar } from '../../utils/cambiosSinGuardar';
+import { esFechaISO, formatDateEs, formatDateLocal, formatDiaSemana } from '../../utils/date';
+import { useAvisoAlSalir, useCambiosSinGuardar } from '../../utils/cambiosSinGuardar';
+import { rutaListaVentas } from '../../utils/periodoVentas';
 import { motivoDe, plural } from '../../utils/texto';
+import { useToast } from '../../contexts/ToastContext';
 
-// Valores del selector de cada nombre sin receta: '' (sin decidir), CREAR o
-// 'r:<receta>'.
+// Valores del selector de cada nombre sin receta: '' (sin decidir), CREAR,
+// OMITIR o 'r:<receta>'.
 const CREAR = 'crear';
+const OMITIR = 'omitir';
 const usar = (receta) => `r:${receta}`;
 
 // Un nombre casi igual a una receta casi siempre es una errata, pero «RON 7
-// AÑOS» y «RON 15 AÑOS» también se parecen: ahí decide la persona.
+// AÑOS» y «RON 15 AÑOS» también se parecen: ahí decide la persona. Igual con lo
+// que parece la fila de totales del Excel.
 const eleccionInicial = (n) => {
     if (n.igual) return usar(n.igual);
-    return n.parecidas.length ? '' : CREAR;
+    return n.parecidas.length || n.es_total ? '' : CREAR;
 };
 
 // Importar las ventas de un día, en dos pasos: elegir archivo y fecha, y
 // revisar qué va a pasar. Nada se escribe hasta confirmar la revisión.
 const ImportarVentas = () => {
     const navigate = useNavigate();
+    const showToast = useToast();
     const hoy = formatDateLocal(new Date());
     const [searchParams] = useSearchParams();
     const [file, setFile] = useState(null);
@@ -46,6 +51,11 @@ const ImportarVentas = () => {
     const errorRef = useRef(null);
 
     useCambiosSinGuardar(!!file);
+    const permitirSalir = useAvisoAlSalir(
+        !!revision,
+        'Todavía no has importado estas ventas. ¿Salir de todas formas?',
+        { detalle: 'Se perderá la revisión y tendrás que elegir el archivo otra vez.', confirmLabel: 'Salir sin importar' }
+    );
 
     const descartarRevision = () => {
         setRevision(null);
@@ -82,7 +92,7 @@ const ImportarVentas = () => {
         try {
             const [{ data }, { data: todas }] = await Promise.all([revisarVentas(file, fecha), recetaApi.obtenerTodos()]);
             // Primero lo que necesita una decisión.
-            const peso = (n) => (n.igual ? 1 : n.parecidas.length ? 0 : 2);
+            const peso = (n) => (n.igual ? 1 : n.parecidas.length || n.es_total ? 0 : 2);
             data.sin_receta.sort((a, b) => peso(a) - peso(b));
             setRevision(data);
             setRecetas(todas.map((r) => r.nombre));
@@ -91,7 +101,8 @@ const ImportarVentas = () => {
             requestAnimationFrame(() => tituloRef.current?.focus());
         } catch (err) {
             console.error(err);
-            mostrarError(motivoDe(err));
+            const motivo = motivoDe(err);
+            mostrarError(motivo.startsWith('Corrige') ? `No se importó nada. ${motivo}` : motivo);
         } finally {
             setOcupado('');
         }
@@ -99,6 +110,9 @@ const ImportarVentas = () => {
 
     const sinDecidir = revision ? revision.sin_receta.filter((n) => !elecciones[n.nombre]) : [];
     const aCrear = revision ? revision.sin_receta.filter((n) => elecciones[n.nombre] === CREAR) : [];
+    const omitidas = revision ? revision.sin_receta.filter((n) => elecciones[n.nombre] === OMITIR) : [];
+    const suma = (lista, campo) => lista.reduce((n, x) => n + x[campo], 0);
+    const aImportar = revision ? revision.ventas - suma(omitidas, 'filas') : 0;
     const faltaModo = revision?.existentes > 0 && !siExisten;
 
     const importar = async () => {
@@ -114,7 +128,8 @@ const ImportarVentas = () => {
             const equivalencias = Object.fromEntries(
                 Object.entries(elecciones).filter(([, v]) => v.startsWith('r:')).map(([n, v]) => [n, v.slice(2)])
             );
-            const { data } = await importVentas(file, fecha, siExisten, equivalencias);
+            const { data } = await importVentas(file, fecha, siExisten, equivalencias, omitidas.map((n) => n.nombre));
+            permitirSalir();
             navigate(`/ventas/${fecha}`, {
                 state: {
                     importadas: {
@@ -137,12 +152,29 @@ const ImportarVentas = () => {
         }
     };
 
+    const descargarEjemplo = async () => {
+        try {
+            const { data } = await descargarEjemploVentas();
+            const url = window.URL.createObjectURL(new Blob([data]));
+            const link = document.createElement('a');
+            link.href = url;
+            link.setAttribute('download', 'ventas_ejemplo.xlsx');
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            window.URL.revokeObjectURL(url);
+        } catch (err) {
+            console.error(err);
+            showToast('No se pudo descargar el ejemplo. Inténtalo de nuevo.', 'danger');
+        }
+    };
+
     return (
         <Pagina ancho="max-w-[880px]">
             <Encabezado
                 titulo="Importar ventas"
                 descripcion="Elige el Excel y el día. Antes de guardar nada verás qué se va a importar."
-                migas={<><Link to="/ventas" className="hover:text-form hover:underline">Ventas</Link><span aria-hidden="true"> / </span>Importar</>}
+                migas={<><Link to={rutaListaVentas()} className="hover:text-form hover:underline">Ventas</Link><span aria-hidden="true"> / </span>Importar</>}
             />
 
             <form className="hoja px-5 py-5 sm:px-6" onSubmit={revisar} noValidate>
@@ -150,7 +182,12 @@ const ImportarVentas = () => {
                     <Campo
                         etiqueta="Archivo Excel"
                         error={faltan.archivo}
-                        ayuda="La primera fila lleva los títulos «Nombre» y «Cantidad»; debajo, una receta por fila con sus unidades enteras."
+                        ayuda={(
+                            <>
+                                La primera fila lleva los títulos «Nombre» y «Cantidad»; debajo, una receta por fila con sus unidades enteras.{' '}
+                                <Button variant="link" className="text-[13px]" onClick={descargarEjemplo}>Descargar un ejemplo</Button>
+                            </>
+                        )}
                     >
                         {({ id, invalid }) => (
                             <Input
@@ -194,7 +231,7 @@ const ImportarVentas = () => {
             </form>
 
             {revision && (
-                <section className="hoja mt-6" aria-labelledby="titulo-revision">
+                <section className="hoja mt-6 [&_input]:scroll-mb-28 [&_select]:scroll-mb-28" aria-labelledby="titulo-revision">
                     <div className="px-5 py-5 sm:px-6">
                         <h2 id="titulo-revision" ref={tituloRef} tabIndex={-1} className="text-[17px] font-bold outline-none">
                             Revisa antes de importar
@@ -203,6 +240,25 @@ const ImportarVentas = () => {
                             <strong>{plural(revision.ventas, 'venta', 'ventas')}</strong> del <strong>{formatDateEs(fecha)}</strong>,{' '}
                             {plural(revision.unidades, 'unidad', 'unidades')} en total. Compáralo con tu Excel.
                         </p>
+                        {revision.igual_a && (
+                            <Aviso tipo="aviso" className="mt-4 mb-0">
+                                <strong>El {formatDiaSemana(revision.igual_a)} ya tiene estas mismas ventas.</strong>{' '}
+                                Comprueba que elegiste el archivo y la fecha correctos.
+                            </Aviso>
+                        )}
+                        {revision.sin_nombre.length > 0 && (
+                            <Aviso tipo="aviso" className="mt-4 mb-0">
+                                <strong>{plural(revision.sin_nombre.length, 'fila sin nombre no se importará', 'filas sin nombre no se importarán')}:</strong>{' '}
+                                {revision.sin_nombre.slice(0, 5).map((x) => `fila ${x.fila} (cantidad ${x.cantidad})`).join(', ')}
+                                {revision.sin_nombre.length > 5 && ` y ${revision.sin_nombre.length - 5} más`}.
+                                {' '}Si es una venta, ponle el nombre en el Excel y vuelve a elegirlo.
+                            </Aviso>
+                        )}
+                        {revision.con_hoja && (
+                            <p className="mt-3 max-w-[70ch]">
+                                Ese día ya tiene su hoja IPV guardada. Después de importar, ábrela para actualizar el consumo.
+                            </p>
+                        )}
 
                         {revision.existentes > 0 && (
                             <fieldset className="mt-5 border-t border-regla pt-4">
@@ -219,7 +275,7 @@ const ImportarVentas = () => {
                                 <div className="clear-left flex flex-col">
                                     {[
                                         ['reemplazar', 'Reemplazar', `Borra las ${revision.existentes} de ese día y deja solo las del archivo.`],
-                                        ['agregar', 'Agregar', `Conserva las que hay: el día quedará con ${revision.existentes + revision.ventas} ventas.`],
+                                        ['agregar', 'Agregar', `Conserva las que hay: el día quedará con ${revision.existentes + aImportar} ventas.`],
                                     ].map(([valor, titulo, texto]) => (
                                         <label key={valor} className="flex cursor-pointer items-start gap-3 py-1.5">
                                             <input
@@ -228,6 +284,7 @@ const ImportarVentas = () => {
                                                 name="si-existen"
                                                 value={valor}
                                                 checked={siExisten === valor}
+                                                aria-describedby={faltan.modo ? 'error-modo' : undefined}
                                                 onChange={() => { setSiExisten(valor); setFaltan((f) => ({ ...f, modo: false })); }}
                                                 className="mt-0.5 size-4 shrink-0 accent-form"
                                             />
@@ -235,7 +292,7 @@ const ImportarVentas = () => {
                                         </label>
                                     ))}
                                 </div>
-                                {faltan.modo && <p role="alert" className="mt-1 text-[13px] font-medium text-faltante">Elige qué hacer con las ventas que ya hay.</p>}
+                                {faltan.modo && <p id="error-modo" role="alert" className="mt-1 text-[13px] font-medium text-faltante">Elige qué hacer con las ventas que ya hay.</p>}
                             </fieldset>
                         )}
 
@@ -274,23 +331,25 @@ const ImportarVentas = () => {
                                                     id={`eleccion-${i}`}
                                                     aria-label={`Receta para ${n.nombre}`}
                                                     invalid={pendiente}
+                                                    aria-describedby={pendiente ? `error-eleccion-${i}` : undefined}
                                                     value={elecciones[n.nombre]}
                                                     onChange={(e) => setElecciones((prev) => ({ ...prev, [n.nombre]: e.target.value }))}
                                                 >
-                                                    {!elecciones[n.nombre] && <option value="">Elige cuál es…</option>}
+                                                    {!elecciones[n.nombre] && <option value="">{n.es_total ? 'Parece un total: elige…' : 'Elige cuál es…'}</option>}
                                                     {sugeridas.length > 0 && (
                                                         <optgroup label="Se parece a">
                                                             {sugeridas.map((r) => <option key={r} value={usar(r)}>{r}</option>)}
                                                         </optgroup>
                                                     )}
                                                     <option value={CREAR}>Crear receta nueva</option>
+                                                    <option value={OMITIR}>No importar</option>
                                                     {recetas.length > sugeridas.length && (
                                                         <optgroup label="Otras recetas">
                                                             {recetas.filter((r) => !sugeridas.includes(r)).map((r) => <option key={r} value={usar(r)}>{r}</option>)}
                                                         </optgroup>
                                                     )}
                                                 </Selector>
-                                                {pendiente && <p className="mt-1 text-[13px] font-medium text-faltante">Elige una receta o crea una nueva.</p>}
+                                                {pendiente && <p id={`error-eleccion-${i}`} className="mt-1 text-[13px] font-medium text-faltante">Elige una receta, crea una nueva o no la importes.</p>}
                                             </td>
                                         </tr>
                                     );
@@ -301,7 +360,7 @@ const ImportarVentas = () => {
 
                     <div className="z-[3] flex sm:sticky sm:bottom-0 flex-wrap items-center gap-x-4 gap-y-2 border-t border-form bg-hoja px-5 py-4 sm:px-6">
                         <BotonAccion ocupado={ocupado === 'importar'} icono={<Check />} textoOcupado="Importando…" onClick={importar}>
-                            {siExisten === 'reemplazar' ? 'Reemplazar e importar' : 'Importar'} {plural(revision.ventas, 'venta', 'ventas')}
+                            {siExisten === 'reemplazar' ? 'Reemplazar e importar' : 'Importar'} {plural(aImportar, 'venta', 'ventas')}
                         </BotonAccion>
                         <Button variant="secondary" disabled={!!ocupado} onClick={() => { vaciarArchivo(); archivoRef.current?.focus(); }}>
                             Elegir otro archivo
@@ -309,7 +368,7 @@ const ImportarVentas = () => {
                         <p className="text-[13px] text-tinta-2" aria-live="polite">
                             {sinDecidir.length > 0
                                 ? `Falta decidir ${plural(sinDecidir.length, 'nombre', 'nombres')}.`
-                                : aCrear.length > 0 ? `Se crearán ${plural(aCrear.length, 'receta', 'recetas')} sin ingredientes.` : ''}
+                                : aCrear.length > 0 ? `Se ${aCrear.length === 1 ? 'creará 1 receta' : `crearán ${aCrear.length} recetas`} sin ingredientes.` : ''}
                         </p>
                     </div>
                 </section>

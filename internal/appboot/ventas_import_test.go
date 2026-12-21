@@ -131,4 +131,12 @@ func TestRevisarEImportarVentasHTTP(t *testing.T) {
 		t.Fatalf("días = %+v", dias)
 	}
 	pedir(t, app, http.MethodGet, "/api/ventas/dias?desde=x&hasta=2026-09-05", nil, 422, nil)
+
+	// Deshacer un borrado: vuelven todas o ninguna.
+	venta := map[string]any{"receta_nombre": "PASTA", "cantidad": 4, "fecha": "2026-09-05"}
+	pedir(t, app, http.MethodPost, "/api/ventas/multiples", map[string]any{"ventas": []any{venta, venta}}, 201, nil)
+	pedir(t, app, http.MethodPost, "/api/ventas/multiples", map[string]any{"ventas": []any{venta, map[string]any{"receta_nombre": "PASTA"}}}, 422, nil)
+	if vs := delDia(); len(vs) != 3 {
+		t.Fatalf("ventas tras restaurar = %d, se esperaban 3", len(vs))
+	}
 }

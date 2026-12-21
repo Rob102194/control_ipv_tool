@@ -192,7 +192,8 @@ func (a *api) ventasImportar(w http.ResponseWriter, r *http.Request) {
 		fecha = &d
 	}
 
-	if err := a.svc.Ventas.AplicarEquivalencias(r.Context(), items, in.Equivalencias); err != nil {
+	items, err := a.svc.Ventas.AplicarDecisiones(r.Context(), items, in.Equivalencias, in.Omitir)
+	if err != nil {
 		a.fail(w, r, err)
 		return
 	}
@@ -222,6 +223,18 @@ func (a *api) ventasImportar(w http.ResponseWriter, r *http.Request) {
 		"ventas":         ventas,
 		"nuevas_recetas": nuevas,
 	})
+}
+
+// ventasEjemplo descarga un Excel con el formato que espera la importación.
+func (a *api) ventasEjemplo(w http.ResponseWriter, r *http.Request) {
+	var buf bytes.Buffer
+	if err := excel.WriteVentasEjemplo(&buf); err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", xlsxMIME)
+	w.Header().Set("Content-Disposition", `attachment; filename="ventas_ejemplo.xlsx"`)
+	w.Write(buf.Bytes())
 }
 
 func pluralVentas(n int) string {
@@ -272,6 +285,14 @@ func (a *api) ventasRevisar(w http.ResponseWriter, r *http.Request) {
 		Ventas: rev.Ventas, Unidades: rev.Unidades,
 		Existentes: rev.Existentes, Repetidas: rev.Repetidas,
 		SinReceta: make([]nombreSinRecetaDTO, len(rev.SinReceta)),
+		SinNombre: make([]filaSinNombreDTO, len(rev.SinNombre)),
+		ConHoja:   rev.ConHoja,
+	}
+	if !rev.IgualA.IsZero() {
+		out.IgualA = rev.IgualA.String()
+	}
+	for i, n := range rev.SinNombre {
+		out.SinNombre[i] = filaSinNombreDTO(n)
 	}
 	for i, n := range rev.SinReceta {
 		out.SinReceta[i] = nombreSinRecetaDTO(n)

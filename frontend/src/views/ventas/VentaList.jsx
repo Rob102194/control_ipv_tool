@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Aviso, Campo, Cargando, Encabezado, Marca, Pagina } from '@/components/app';
 import { getDiasVentas } from '../../api/ventaApi';
 import { esFechaISO, formatDateEs, formatDateLocal, formatDiaCorto, formatDiaSemana, sumarDias } from '../../utils/date';
+import { recordarPeriodo } from '../../utils/periodoVentas';
 import { motivoDe } from '../../utils/texto';
 
 const DIAS = 30;
@@ -17,6 +18,43 @@ export const MarcaHoja = ({ hoja, ventas }) => {
     return ventas > 0 ? <Marca>Sin hoja</Marca> : <span className="text-tinta-2">—</span>;
 };
 
+// Fecha final del periodo. Mientras se teclea no se aplica: cada tecla ya da una
+// fecha completa (06/12/0002…) y la lista saltaría a ella. Se aplica con Enter o
+// al salir del campo; al elegir en el calendario, al momento.
+const CampoHasta = ({ id, hoy, hasta, onCambiar }) => {
+    const [texto, setTexto] = useState(hasta);
+    const tecleando = useRef(false);
+    useEffect(() => { setTexto(hasta); }, [hasta]);
+
+    const aplicar = (valor) => {
+        tecleando.current = false;
+        if (!esFechaISO(valor)) { setTexto(hasta); return; }
+        const fecha = valor > hoy ? hoy : valor;
+        setTexto(fecha);
+        if (fecha !== hasta) onCambiar(fecha);
+    };
+
+    return (
+        <Input
+            id={id}
+            type="date"
+            className="w-[170px]"
+            max={hoy}
+            value={texto}
+            onPointerDown={() => { tecleando.current = false; }}
+            onKeyDown={(e) => {
+                if (e.key === 'Enter') aplicar(texto);
+                else if (e.key !== 'Tab') tecleando.current = true;
+            }}
+            onChange={(e) => {
+                setTexto(e.target.value);
+                if (!tecleando.current) aplicar(e.target.value);
+            }}
+            onBlur={() => aplicar(texto)}
+        />
+    );
+};
+
 // Ventas por día: qué días están importados, cuáles faltan y si su hoja IPV
 // sigue cuadrando con ellas. El detalle de cada día está en VentasDia.
 const VentaList = () => {
@@ -26,14 +64,17 @@ const VentaList = () => {
     const hasta = esFechaISO(pedida) && pedida < hoy ? pedida : hoy;
     const desde = sumarDias(hasta, 1 - DIAS);
 
-    const [dias, setDias] = useState(null);
+    // Los días se guardan con su periodo: al cambiarlo no se enseñan los de
+    // antes bajo el título nuevo.
+    const [carga, setCarga] = useState({ hasta: null, dias: null });
+    const dias = carga.hasta === hasta ? carga.dias : null;
     const [error, setError] = useState('');
 
     const cargar = useCallback(async (vigente = () => true) => {
         setError('');
         try {
             const { data } = await getDiasVentas(desde, hasta);
-            if (vigente()) setDias(data);
+            if (vigente()) setCarga({ hasta, dias: data });
         } catch (err) {
             console.error(err);
             if (vigente()) setError(`No se pudieron cargar las ventas. ${motivoDe(err)}`);
@@ -45,6 +86,8 @@ const VentaList = () => {
         cargar(() => activo);
         return () => { activo = false; };
     }, [cargar]);
+
+    useEffect(() => { recordarPeriodo(hasta === hoy ? '' : hasta); }, [hasta, hoy]);
 
     const irHasta = (fecha) => {
         setSearchParams(fecha < hoy ? { hasta: fecha } : {}, { replace: true });
@@ -74,7 +117,7 @@ const VentaList = () => {
                 </div>
                 <Campo etiqueta="Ver hasta el día">
                     {({ id }) => (
-                        <Input id={id} type="date" className="w-[170px]" max={hoy} value={hasta} onChange={(e) => { if (esFechaISO(e.target.value)) irHasta(e.target.value); }} />
+                        <CampoHasta id={id} hoy={hoy} hasta={hasta} onCambiar={irHasta} />
                     )}
                 </Campo>
             </div>
@@ -108,6 +151,9 @@ const VentaList = () => {
                             {dias.map((d) => {
                                 const nombre = formatDiaSemana(d.fecha);
                                 const conVentas = d.ventas > 0;
+                                // Sin ventas pero con la hoja atrás: también hay algo que ver.
+                                const seAbre = conVentas || d.hoja === 'desactualizada';
+                                const sinIngredientes = d.recetas_sin_ingredientes.length;
                                 return (
                                     <tr key={d.fecha}>
                                         <td className={conVentas ? 'font-semibold' : 'text-tinta-2'}>
@@ -117,12 +163,21 @@ const VentaList = () => {
                                         </td>
                                         <td className="num">{conVentas ? d.ventas : <span className="text-tinta-2"><span className="max-sm:hidden">Sin ventas</span><span className="sm:hidden" aria-label="Sin ventas">0</span></span>}</td>
                                         <td className="num max-sm:hidden">{conVentas ? d.unidades : <span className="text-tinta-2">—</span>}</td>
-                                        <td><MarcaHoja hoja={d.hoja} ventas={d.ventas} /></td>
+                                        <td>
+                                            <span className="inline-flex flex-wrap items-center gap-x-3 py-1">
+                                                <MarcaHoja hoja={d.hoja} ventas={d.ventas} />
+                                                {sinIngredientes > 0 && (
+                                                    <span className="text-[12.5px] text-aviso" title="Recetas vendidas que no descuentan nada del inventario">
+                                                        {sinIngredientes} sin ingredientes
+                                                    </span>
+                                                )}
+                                            </span>
+                                        </td>
                                         <td className="w-[1%] text-right whitespace-nowrap">
-                                            <Button asChild variant="link">
-                                                {conVentas ? (
-                                                    <Link to={`/ventas/${d.fecha}`} aria-label={`Ver ventas del ${nombre}`}>
-                                                        <span>Ver<span className="max-sm:hidden"> ventas</span></span> <ChevronRight className="max-sm:hidden" />
+                                            <Button asChild variant="link" className="h-8 min-w-11 justify-end max-sm:h-11 max-sm:text-[13px]">
+                                                {seAbre ? (
+                                                    <Link to={`/ventas/${d.fecha}`} aria-label={`Ver el ${nombre}`}>
+                                                        <span>Ver</span> <ChevronRight className="max-sm:hidden" />
                                                     </Link>
                                                 ) : (
                                                     <Link to={`/ventas/importar?fecha=${d.fecha}`} aria-label={`Importar ventas del ${nombre}`}>Importar</Link>

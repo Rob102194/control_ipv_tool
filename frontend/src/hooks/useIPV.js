@@ -206,7 +206,8 @@ export const useIPV = () => {
     }, []);
 
     // Pone el consumo calculado (clave "producto|área") en la hoja y
-    // recalcula los renglones que cambiaron.
+    // recalcula los renglones que cambiaron. Lo que no viene es cero: ninguna
+    // venta del día lo gasta.
     const aplicarConsumo = useCallback((consumos) => {
         const cambiados = [];
         actualizar(prev => {
@@ -214,9 +215,10 @@ export const useIPV = () => {
             for (const areaNombre in prev) {
                 nuevo[areaNombre] = prev[areaNombre].map(item => {
                     const k = `${item.producto_id}|${item.area_id}`;
-                    if (!(k in consumos) || mismaCifra(item.consumo, consumos[k])) return item;
+                    const consumo = consumos[k] || 0;
+                    if (mismaCifra(item.consumo, consumo)) return item;
                     cambiados.push(clave(item));
-                    return { ...item, consumo: consumos[k] };
+                    return { ...item, consumo };
                 });
             }
             return nuevo;
@@ -224,17 +226,15 @@ export const useIPV = () => {
         if (cambiados.length) programarRecalculo(cambiados);
     }, [actualizar, programarRecalculo]);
 
-    const consumoDistinto = (inv, consumos) => Object.entries(consumos).some(([k, v]) => {
-        const [productoId, areaId] = k.split('|');
-        return Object.values(inv).some(area => area.some(item =>
-            item.producto_id === productoId && item.area_id === areaId && !mismaCifra(item.consumo, v)
-        ));
-    });
+    // Mismo criterio que estadoHoja en venta_dias.go.
+    const consumoDistinto = (inv, consumos) => Object.values(inv).some(area => area.some(item =>
+        !mismaCifra(item.consumo, consumos[`${item.producto_id}|${item.area_id}`])
+    ));
 
     // Al abrir la hoja: si el día no tiene hoja guardada, el consumo sale de
     // las ventas sin que nadie tenga que pedirlo. Si ya está guardada y las
     // ventas cambiaron después, no se toca: se avisa para que se decida.
-    // Devuelve 'aplicado' | 'cambiado' | 'igual' | 'sin-ventas' | null.
+    // Devuelve 'aplicado' | 'cambiado' | 'igual' | null.
     const abrirHoja = useCallback(async (fechaACargar) => {
         const cargado = await handleCargarDatos(fechaACargar);
         if (!cargado) return null;
@@ -246,7 +246,6 @@ export const useIPV = () => {
             setError(mensajeError(err, 'calcular el consumo de las ventas', 'Usa «Más acciones › Recalcular consumo» para intentarlo de nuevo.'));
             return null;
         }
-        if (!consumos || Object.keys(consumos).length === 0) return 'sin-ventas';
         if (!consumoDistinto(cargado.datos, consumos)) return 'igual';
         if (cargado.existe) return 'cambiado';
         aplicarConsumo(consumos);
@@ -262,7 +261,7 @@ export const useIPV = () => {
         setError('');
         try {
             const { data: consumos } = await ipvApi.calcularConsumo(fecha);
-            if (Object.keys(consumos).length === 0) {
+            if (Object.keys(consumos).length === 0 && !consumoDistinto(inventarioRef.current, consumos)) {
                 showToast('Este día no tiene ventas importadas: el consumo se queda en cero.', 'warning');
                 return false;
             }

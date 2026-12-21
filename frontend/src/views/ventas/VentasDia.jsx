@@ -1,28 +1,94 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { Check, ChevronLeft, ChevronRight, FileText, Pencil, Search, Trash2, Upload } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, FileText, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Aviso, Cargando, Encabezado, Marca, Pagina } from '@/components/app';
-import { deleteVenta, deleteVentas, getDiasVentas, getVentasDelDia, updateVenta } from '../../api/ventaApi';
+import { Aviso, Cargando, Combobox, Encabezado, Marca, Pagina } from '@/components/app';
+import { createVenta, createVentas, deleteVenta, deleteVentas, getDiasVentas, getVentasDelDia, updateVenta } from '../../api/ventaApi';
+import recetaApi from '../../api/recetaApi';
 import { esFechaISO, formatDateEs, formatDateLocal, formatDiaSemana, sumarDias } from '../../utils/date';
-import { useCambiosSinGuardar } from '../../utils/cambiosSinGuardar';
+import { useAvisoAlSalir, useCambiosSinGuardar } from '../../utils/cambiosSinGuardar';
+import { rutaListaVentas } from '../../utils/periodoVentas';
 import { motivoDe, normalizar, plural } from '../../utils/texto';
 import { useToast } from '../../contexts/ToastContext';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { MarcaHoja } from './VentaList';
 
-// Motivos por los que no se puede guardar una venta editada, por campo.
-const erroresDeVenta = ({ cantidad, fecha }, hoy) => {
+// Id de edición de una venta que todavía no existe.
+const NUEVA = 'nueva';
+
+// Se lanza al deshacer un borrado: el aviso sigue visible aunque se haya
+// cambiado de pantalla, y el día abierto tiene que volver a cargarse.
+const VENTAS_CAMBIADAS = 'ventas-cambiadas';
+
+// Motivos por los que no se puede guardar una venta, por campo.
+const erroresDeVenta = ({ receta, cantidad, fecha }, hoy) => {
     const errores = {};
+    if (!receta) errores.receta = 'Elige la receta.';
     if (!/^\d{1,9}$/.test(String(cantidad).trim()) || Number(cantidad) < 1) {
         errores.cantidad = 'Escribe un número entero mayor que 0.';
     }
     if (!fecha) errores.fecha = 'Elige la fecha de la venta.';
     else if (fecha > hoy) errores.fecha = 'Esa fecha todavía no ha llegado.';
     return errores;
+};
+
+// Campos de una venta, para corregirla en su renglón o agregar una. `edicion` es
+// { id, receta, cantidad, fecha }.
+const FormVenta = ({ titulo, edicion, recetas, errores, guardando, hoy, cantidadRef, fechaRef, onCambiar, onGuardar, onCancelar }) => {
+    const hayError = errores.receta || errores.cantidad || errores.fecha || errores.general;
+    const describe = (e) => (e ? { 'aria-invalid': true, 'aria-describedby': 'error-edicion' } : {});
+    // La receta de la venta puede haberse borrado o cambiado de nombre.
+    const opciones = !edicion.receta || recetas.includes(edicion.receta) ? recetas : [edicion.receta, ...recetas];
+
+    const tecla = (e) => {
+        // La lista de recetas se pinta fuera, pero sus teclas llegan aquí.
+        if (!e.currentTarget.contains(e.target)) return;
+        if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); onGuardar(); }
+        if (e.key === 'Escape') { e.preventDefault(); onCancelar(); }
+    };
+
+    return (
+        <div role="group" aria-label={titulo} onKeyDown={tecla}>
+            <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
+                <div className="flex min-w-[200px] flex-1 flex-col gap-1 max-sm:basis-full">
+                    <label htmlFor="receta-edicion" className="etiqueta">Receta</label>
+                    <Combobox
+                        id="receta-edicion"
+                        className="max-w-[420px]"
+                        opciones={opciones.map((nombre) => ({ id: nombre, nombre }))}
+                        value={edicion.receta}
+                        onChange={(nombre) => onCambiar('receta', nombre)}
+                        placeholder="Buscar receta…"
+                        vacio="No hay ninguna receta con ese nombre."
+                        invalid={!!errores.receta}
+                        aria-describedby={errores.receta ? 'error-edicion' : undefined}
+                    />
+                </div>
+                <label className="flex flex-col gap-1">
+                    <span className="etiqueta">Cantidad</span>
+                    <Input ref={cantidadRef} inputMode="numeric" autoComplete="off" value={edicion.cantidad} onChange={(e) => onCambiar('cantidad', e.target.value)} className="w-28 text-right" {...describe(errores.cantidad)} />
+                </label>
+                {edicion.id !== NUEVA && (
+                    <label className="flex flex-col gap-1">
+                        <span className="etiqueta">Día de la venta</span>
+                        <Input ref={fechaRef} type="date" max={hoy} value={edicion.fecha} onChange={(e) => onCambiar('fecha', e.target.value)} className="w-[160px]" {...describe(errores.fecha)} />
+                    </label>
+                )}
+                <div className="flex gap-2">
+                    <Button disabled={guardando} onClick={onGuardar}><Check /> {edicion.id === NUEVA ? 'Agregar' : 'Guardar'}</Button>
+                    <Button variant="secondary" disabled={guardando} onClick={onCancelar}>Cancelar</Button>
+                </div>
+            </div>
+            {hayError && (
+                <p id="error-edicion" role="alert" className="mt-2 text-[13px] font-medium text-faltante">
+                    {[errores.receta, errores.cantidad, errores.fecha, errores.general].filter(Boolean).join(' ')}
+                </p>
+            )}
+        </div>
+    );
 };
 
 // Ventas de un día: consultarlas, corregirlas o borrarlas.
@@ -54,7 +120,8 @@ const Dia = ({ fecha }) => {
     const [error, setError] = useState('');
     const [busqueda, setBusqueda] = useState('');
     const [marcadas, setMarcadas] = useState([]);
-    const [edicion, setEdicion] = useState(null); // { id, cantidad, fecha }
+    const [edicion, setEdicion] = useState(null); // { id, receta, cantidad, fecha }
+    const [recetas, setRecetas] = useState([]);
     const [errores, setErrores] = useState({});
     const [guardando, setGuardando] = useState(false);
     // Resultado de la importación que trajo hasta aquí; se quita del historial
@@ -79,11 +146,33 @@ const Dia = ({ fecha }) => {
             setError(`No se pudieron cargar las ventas de este día. ${motivoDe(err)}`);
         }
     }, [fecha]);
-    useEffect(() => { cargar(); }, [cargar]);
+    useEffect(() => {
+        cargar();
+        window.addEventListener(VENTAS_CAMBIADAS, cargar);
+        return () => window.removeEventListener(VENTAS_CAMBIADAS, cargar);
+    }, [cargar]);
+    // Solo hacen falta para corregir o agregar: si fallan, el resto funciona.
+    useEffect(() => {
+        recetaApi.obtenerTodos().then(({ data }) => setRecetas(data.map((r) => r.nombre))).catch(console.error);
+    }, []);
 
     const original = ventas?.find((v) => v.id === edicion?.id);
-    const editada = !!original && (String(edicion.cantidad).trim() !== String(original.cantidad) || edicion.fecha !== original.fecha);
+    const editada = edicion?.id === NUEVA
+        ? !!(edicion.receta || edicion.cantidad)
+        : !!original && (edicion.receta !== original.receta_nombre
+            || String(edicion.cantidad).trim() !== String(original.cantidad)
+            || edicion.fecha !== original.fecha);
+    const avisoDescartar = [
+        edicion?.id === NUEVA
+            ? 'No has terminado de agregar la venta. ¿Descartarla?'
+            : `La venta de ${original?.receta_nombre} tiene cambios sin guardar. ¿Descartarlos?`,
+        {
+            detalle: edicion?.id === NUEVA ? 'No se guardará.' : 'La venta quedará como estaba.',
+            confirmLabel: 'Descartar',
+        },
+    ];
     useCambiosSinGuardar(editada);
+    useAvisoAlSalir(editada, ...avisoDescartar);
 
     const visibles = useMemo(() => {
         const q = normalizar(busqueda.trim());
@@ -95,36 +184,40 @@ const Dia = ({ fecha }) => {
     const sinIngredientes = new Set(resumen?.recetas_sin_ingredientes);
 
     const enfocar = (selector) => requestAnimationFrame(() => {
-        (document.querySelector(selector) || buscarRef.current)?.focus();
+        (document.querySelector(selector) || buscarRef.current || document.querySelector('[data-agregar]'))?.focus();
     });
 
-    const descartarEdicion = async () => !editada || confirmar(
-        `La cantidad de ${original.receta_nombre} tiene cambios sin guardar. ¿Descartarlos?`,
-        { detalle: 'La venta quedará como estaba.', confirmLabel: 'Descartar cambios' }
-    );
+    const descartarEdicion = async () => !editada || confirmar(...avisoDescartar);
 
     const editar = async (venta) => {
         if (!(await descartarEdicion())) return;
         setErrores({});
-        setEdicion({ id: venta.id, cantidad: venta.cantidad, fecha: venta.fecha });
+        setEdicion({ id: venta.id, receta: venta.receta_nombre, cantidad: venta.cantidad, fecha: venta.fecha });
         requestAnimationFrame(() => { cantidadRef.current?.focus(); cantidadRef.current?.select(); });
+    };
+
+    const agregar = async () => {
+        if (!(await descartarEdicion())) return;
+        setErrores({});
+        setEdicion({ id: NUEVA, receta: '', cantidad: '', fecha });
+        enfocar('#receta-edicion');
     };
 
     const cerrarEdicion = (id) => {
         setEdicion(null);
         setErrores({});
-        enfocar(`[data-editar="${id}"]`);
+        enfocar(id === NUEVA ? '[data-agregar]' : `[data-editar="${id}"]`);
     };
 
-    const cambiar = (campo) => (e) => {
-        const { value } = e.target;
-        setEdicion((prev) => ({ ...prev, [campo]: value }));
+    const cambiar = (campo, valor) => {
+        setEdicion((prev) => ({ ...prev, [campo]: valor }));
         setErrores({});
     };
 
     const guardar = async () => {
         const fallos = erroresDeVenta(edicion, hoy);
         setErrores(fallos);
+        if (fallos.receta) { enfocar('#receta-edicion'); return; }
         if (fallos.cantidad || fallos.fecha) {
             (fallos.cantidad ? cantidadRef : fechaRef).current?.focus();
             return;
@@ -134,10 +227,16 @@ const Dia = ({ fecha }) => {
         try {
             // El campo da texto y el servidor solo acepta un número.
             const cantidad = Number(edicion.cantidad);
-            await updateVenta(edicion.id, { receta_nombre: original.receta_nombre, cantidad, fecha: edicion.fecha });
-            showToast(edicion.fecha === fecha
-                ? `${original.receta_nombre}: ${plural(cantidad, 'unidad', 'unidades')}.`
-                : `La venta de ${original.receta_nombre} pasó al ${formatDateEs(edicion.fecha)}.`);
+            const datos = { receta_nombre: edicion.receta, cantidad, fecha: edicion.fecha };
+            const unidades = plural(cantidad, 'unidad', 'unidades');
+            if (edicion.id === NUEVA) {
+                await createVenta(datos);
+                showToast(`Venta agregada: ${edicion.receta}, ${unidades}.`);
+            } else {
+                await updateVenta(edicion.id, datos);
+                if (edicion.fecha === fecha) showToast(`${edicion.receta}: ${unidades}.`);
+                else await avisarTraslado(edicion);
+            }
             await cargar();
             cerrarEdicion(edicion.id);
         } catch (err) {
@@ -148,9 +247,31 @@ const Dia = ({ fecha }) => {
         }
     };
 
-    const teclaEdicion = (e) => {
-        if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); guardar(); }
-        if (e.key === 'Escape') { e.preventDefault(); cerrarEdicion(edicion.id); }
+    // El otro día también cambia: si tenía hoja, puede haber quedado atrás.
+    const avisarTraslado = async ({ receta, fecha: destino }) => {
+        let atrasada = false;
+        try {
+            const { data } = await getDiasVentas(destino, destino);
+            atrasada = data[0].hoja === 'desactualizada';
+        } catch (err) {
+            console.error(err);
+        }
+        showToast(
+            `La venta de ${receta} pasó al ${formatDateEs(destino)}.${atrasada ? ' La hoja IPV de ese día quedó desactualizada.' : ''}`,
+            atrasada ? 'warning' : 'success',
+            { texto: 'Ver ese día', onClick: () => navigate(`/ventas/${destino}`) }
+        );
+    };
+
+    const restaurar = async (lista) => {
+        try {
+            await createVentas(lista.map(({ receta_nombre, cantidad, fecha: f }) => ({ receta_nombre, cantidad, fecha: f })));
+            showToast(lista.length === 1 ? `Venta de ${lista[0].receta_nombre} recuperada.` : `${lista.length} ventas recuperadas.`);
+            window.dispatchEvent(new Event(VENTAS_CAMBIADAS));
+        } catch (err) {
+            console.error(err);
+            showToast(`No se pudo recuperar lo eliminado. ${motivoDe(err)}`, 'danger', { texto: 'Reintentar', onClick: () => restaurar(lista) });
+        }
     };
 
     const borrar = async (lista) => {
@@ -158,9 +279,9 @@ const Dia = ({ fecha }) => {
         const unidades = lista.reduce((n, v) => n + v.cantidad, 0);
         const ok = await confirmar(
             una ? `¿Eliminar la venta de ${una.receta_nombre}?` : `¿Eliminar ${lista.length} ventas?`,
-            { detalle: `Son ${plural(unidades, 'unidad', 'unidades')} del ${formatDateEs(fecha)}. No se puede deshacer.` }
+            { detalle: `Son ${plural(unidades, 'unidad', 'unidades')} del ${formatDateEs(fecha)}. Podrás deshacerlo durante unos segundos.` }
         );
-        if (!ok) { if (una) enfocar(`[data-eliminar="${una.id}"]`); return; }
+        if (!ok) return;
         // El foco pasa al renglón que ocupa el sitio del borrado.
         const ids = lista.map((v) => v.id);
         const quedan = visibles.filter((v) => !ids.includes(v.id));
@@ -169,7 +290,11 @@ const Dia = ({ fecha }) => {
             await (una ? deleteVenta(una.id) : deleteVentas(ids));
             setMarcadas((prev) => prev.filter((id) => !ids.includes(id)));
             if (ids.includes(edicion?.id)) setEdicion(null);
-            showToast(una ? `Venta de ${una.receta_nombre} eliminada.` : `${lista.length} ventas eliminadas.`);
+            showToast(
+                una ? `Venta de ${una.receta_nombre} eliminada.` : `${lista.length} ventas eliminadas.`,
+                'success',
+                { texto: 'Deshacer', onClick: () => restaurar(lista) }
+            );
             await cargar();
             enfocar(quedan[pos] ? `[data-eliminar="${quedan[pos].id}"]` : '#sin-uso');
         } catch (err) {
@@ -178,10 +303,25 @@ const Dia = ({ fecha }) => {
         }
     };
 
-    const irA = async (dia) => { if (await descartarEdicion()) navigate(`/ventas/${dia}`); };
+    const irA = (dia) => navigate(`/ventas/${dia}`);
 
     const todas = visibles.length > 0 && elegidas.length === visibles.length;
     const vacio = ventas?.length === 0;
+    const formulario = (titulo) => (
+        <FormVenta
+            titulo={titulo}
+            edicion={edicion}
+            recetas={recetas}
+            errores={errores}
+            guardando={guardando}
+            hoy={hoy}
+            cantidadRef={cantidadRef}
+            fechaRef={fechaRef}
+            onCambiar={cambiar}
+            onGuardar={guardar}
+            onCancelar={() => cerrarEdicion(edicion.id)}
+        />
+    );
 
     return (
         <Pagina>
@@ -197,12 +337,12 @@ const Dia = ({ fecha }) => {
                         </Button>
                     </span>
                 )}
-                migas={<><Link to="/ventas" className="hover:text-form hover:underline">Ventas</Link><span aria-hidden="true"> / </span><span className="inline-block first-letter:uppercase">{formatDiaSemana(fecha)}</span></>}
+                migas={<><Link to={rutaListaVentas()} className="hover:text-form hover:underline">Ventas</Link><span aria-hidden="true"> / </span><span className="inline-block first-letter:uppercase">{formatDiaSemana(fecha)}</span></>}
             >
                 <Button asChild variant={vacio ? 'default' : 'secondary'}>
                     <Link to={`/ventas/importar?fecha=${fecha}`}><Upload /> {vacio ? 'Importar ventas' : 'Importar otro archivo'}</Link>
                 </Button>
-                {!vacio && (
+                {(!vacio || (resumen && resumen.hoja !== 'sin_hoja')) && (
                     <Button asChild variant="outline">
                         <Link to={`/ipv/registro/${fecha}`}><FileText /> Abrir hoja IPV</Link>
                     </Button>
@@ -234,10 +374,14 @@ const Dia = ({ fecha }) => {
             )}
 
             {!ventas && !error && <Cargando texto="Cargando las ventas…" />}
-            {vacio && (
+            {edicion?.id === NUEVA && (
+                <div className="hoja mb-4 px-4 py-4">{formulario('Agregar una venta')}</div>
+            )}
+            {vacio && edicion?.id !== NUEVA && (
                 <div className="hoja px-5 py-10 text-center">
                     <p className="font-semibold">Este día no tiene ventas.</p>
                     <p className="mt-1 text-tinta-2">Importa su Excel para que la hoja IPV pueda calcular el consumo.</p>
+                    <Button variant="link" data-agregar className="mt-3" onClick={agregar}>Agregar una venta a mano</Button>
                 </div>
             )}
             {ventas && !vacio && (
@@ -247,7 +391,10 @@ const Dia = ({ fecha }) => {
                             <strong>{plural(ventas.length, 'venta', 'ventas')}</strong> · <strong>{plural(resumen.unidades, 'unidad', 'unidades')}</strong>
                         </p>
                         <p className="flex items-center gap-2">Hoja IPV: <MarcaHoja hoja={resumen.hoja} ventas={ventas.length} /></p>
-                        <div className="relative ml-auto w-full sm:w-72">
+                        <Button variant="secondary" data-agregar className="ml-auto max-sm:ml-0" disabled={edicion?.id === NUEVA} onClick={agregar}>
+                            <Plus /> Agregar venta
+                        </Button>
+                        <div className="relative w-full sm:w-72">
                             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-form-media" aria-hidden="true" />
                             <Input ref={buscarRef} type="search" className="pl-9" placeholder="Buscar receta" aria-label="Buscar receta en este día" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
                         </div>
@@ -283,28 +430,7 @@ const Dia = ({ fecha }) => {
                                     if (edicion?.id === v.id) {
                                         return (
                                             <tr key={v.id} className="[&>td]:bg-aviso-suave">
-                                                <td colSpan="4" className="py-2.5" onKeyDown={teclaEdicion}>
-                                                    <div className="flex flex-wrap items-start gap-x-4 gap-y-2" role="group" aria-label={`Corregir la venta de ${nombre}`}>
-                                                        <span className="min-w-[140px] flex-1 self-center max-sm:basis-full font-semibold">{nombre}</span>
-                                                        <label className="flex flex-col gap-1">
-                                                            <span className="etiqueta">Cantidad</span>
-                                                            <Input ref={cantidadRef} inputMode="numeric" autoComplete="off" value={edicion.cantidad} onChange={cambiar('cantidad')} className="h-8 w-28 text-right" aria-invalid={errores.cantidad ? true : undefined} aria-describedby={errores.cantidad ? 'error-edicion' : undefined} />
-                                                        </label>
-                                                        <label className="flex flex-col gap-1">
-                                                            <span className="etiqueta">Día de la venta</span>
-                                                            <Input ref={fechaRef} type="date" max={hoy} value={edicion.fecha} onChange={cambiar('fecha')} className="h-8 w-[160px]" aria-invalid={errores.fecha ? true : undefined} aria-describedby={errores.fecha ? 'error-edicion' : undefined} />
-                                                        </label>
-                                                        <div className="flex gap-2 self-end">
-                                                            <Button size="sm" disabled={guardando} onClick={guardar}><Check /> Guardar</Button>
-                                                            <Button variant="secondary" size="sm" disabled={guardando} onClick={() => cerrarEdicion(v.id)}>Cancelar</Button>
-                                                        </div>
-                                                    </div>
-                                                    {(errores.cantidad || errores.fecha || errores.general) && (
-                                                        <p id="error-edicion" role="alert" className="mt-2 text-[13px] font-medium text-faltante">
-                                                            {[errores.cantidad, errores.fecha, errores.general].filter(Boolean).join(' ')}
-                                                        </p>
-                                                    )}
-                                                </td>
+                                                <td colSpan="4" className="py-2.5">{formulario(`Corregir la venta de ${nombre}`)}</td>
                                             </tr>
                                         );
                                     }

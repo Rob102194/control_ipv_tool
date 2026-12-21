@@ -14,6 +14,8 @@ const TIPOS = {
     warning: { icono: AlertTriangle, clases: 'border-aviso [&_.toast-icono]:text-aviso' },
 };
 const DURATION_MS = 4500;
+// Con un botón hace falta tiempo para leer, decidir y llegar a él.
+const DURATION_ACCION_MS = 12000;
 
 export function ToastProvider({ children }) {
     const [toasts, setToasts] = useState([]);
@@ -28,10 +30,10 @@ export function ToastProvider({ children }) {
         }
     }, []);
 
-    const showToast = useCallback((message, variant = 'success') => {
+    const showToast = useCallback((message, variant = 'success', accion = null) => {
         const id = crypto.randomUUID();
-        setToasts(prev => [...prev, { id, message, variant }]);
-        const timer = setTimeout(() => dismiss(id), DURATION_MS);
+        setToasts(prev => [...prev, { id, message, variant, accion }]);
+        const timer = setTimeout(() => dismiss(id), accion ? DURATION_ACCION_MS : DURATION_MS);
         timers.current.set(id, timer);
     }, [dismiss]);
 
@@ -49,7 +51,18 @@ export function ToastProvider({ children }) {
                             className={cn('flex items-start gap-3 border-2 bg-hoja px-4 py-3 text-tinta animate-in fade-in-0 slide-in-from-bottom-1 duration-200', clases)}
                         >
                             <Icono className="toast-icono mt-px size-[18px] shrink-0" aria-hidden="true" />
-                            <span className="min-w-0 flex-1">{t.message}</span>
+                            <span className="min-w-0 flex-1">
+                                {t.message}
+                                {t.accion && (
+                                    <button
+                                        type="button"
+                                        className="ml-2 font-semibold text-form underline underline-offset-4 hover:text-form-hover"
+                                        onClick={() => { dismiss(t.id); t.accion.onClick(); }}
+                                    >
+                                        {t.accion.texto}
+                                    </button>
+                                )}
+                            </span>
                             <button
                                 type="button"
                                 className="-mr-1 inline-flex size-6 shrink-0 items-center justify-center text-tinta-2 hover:text-tinta"
@@ -66,7 +79,8 @@ export function ToastProvider({ children }) {
     );
 }
 
-// Devuelve showToast(mensaje, variante): variante es 'success' | 'danger' | 'warning'.
+// Devuelve showToast(mensaje, variante, accion): variante es 'success' |
+// 'danger' | 'warning'; accion, opcional, { texto, onClick }.
 export function useToast() {
     return useContext(ToastContext);
 }

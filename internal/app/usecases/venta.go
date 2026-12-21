@@ -35,6 +35,22 @@ func (s *VentaService) Crear(ctx context.Context, in VentaInput) (domain.Venta, 
 	return s.Repos.Ventas().Crear(ctx, v)
 }
 
+// CrearMultiples crea varias ventas o ninguna. Sirve para deshacer un borrado, así
+// que la fecha es obligatoria.
+func (s *VentaService) CrearMultiples(ctx context.Context, in []VentaInput) ([]domain.Venta, error) {
+	vs := make([]domain.Venta, len(in))
+	for i, x := range in {
+		if x.Fecha.IsZero() {
+			return nil, &domain.ValidationError{Msg: "La venta necesita una fecha."}
+		}
+		vs[i] = s.aDominio(s.IDs.New(), x)
+		if err := vs[i].Validar(); err != nil {
+			return nil, err
+		}
+	}
+	return s.Repos.Ventas().CrearMultiples(ctx, vs)
+}
+
 func (s *VentaService) Actualizar(ctx context.Context, id string, in VentaInput) (domain.Venta, error) {
 	// Sin fecha, la venta pasaría a hoy sin avisar y descuadraría dos días.
 	if in.Fecha.IsZero() {

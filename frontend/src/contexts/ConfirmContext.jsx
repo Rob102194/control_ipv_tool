@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useState } from 'react';
+import React, { createContext, useCallback, useContext, useRef, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import {
     AlertDialog,
@@ -21,7 +21,11 @@ export function ConfirmProvider({ children }) {
     // animación de cierre.
     const [visible, setVisible] = useState(null);
 
+    // Quién abrió el diálogo: al cerrarlo el foco vuelve ahí.
+    const origen = useRef(null);
+
     const confirmar = useCallback((mensaje, opciones = {}) => {
+        origen.current = document.activeElement;
         return new Promise((resolve) => {
             const p = { mensaje, resolve, ...opciones };
             setPedido(p);
@@ -40,7 +44,15 @@ export function ConfirmProvider({ children }) {
         <ConfirmContext.Provider value={confirmar}>
             {children}
             <AlertDialog open={!!pedido} onOpenChange={(abierto) => { if (!abierto) resolver(false); }}>
-                <AlertDialogContent className="gap-0 p-0">
+                <AlertDialogContent
+                    className="gap-0 p-0"
+                    onCloseAutoFocus={(e) => {
+                        e.preventDefault();
+                        // Si quien preguntó ya puso el foco en otro sitio, se respeta.
+                        const libre = !document.activeElement || document.activeElement === document.body;
+                        if (libre && origen.current?.isConnected) origen.current.focus();
+                    }}
+                >
                     <div className="flex items-start gap-4 px-6 pt-6 pb-5">
                         <span className="inline-flex size-9 shrink-0 items-center justify-center border-2 border-aviso text-aviso">
                             <AlertTriangle className="size-[18px]" aria-hidden="true" />

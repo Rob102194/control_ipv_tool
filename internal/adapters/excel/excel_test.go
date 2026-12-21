@@ -177,3 +177,39 @@ func TestParseVentas_CeldasConFormato(t *testing.T) {
 		}
 	}
 }
+
+func TestParseVentas_TitulosYFilasSinNombre(t *testing.T) {
+	f := excelize.NewFile()
+	defer f.Close()
+	for i, fila := range [][]any{{" NOMBRE ", "cantidad"}, {"PASTA", 3}, {"", 7}, {"", ""}, {"TE", ""}} {
+		_ = f.SetSheetRow("Sheet1", fmt.Sprintf("A%d", i+1), &fila)
+	}
+	var buf bytes.Buffer
+	if err := f.Write(&buf); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := ParseVentas(&buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 3 || rows[1].Nombre != "" || rows[1].Fila != 3 || rows[1].RawCantidad != "7" || rows[2].Nombre != "TE" {
+		t.Fatalf("filas = %+v", rows)
+	}
+}
+
+// El ejemplo que se descarga tiene que poder importarse tal cual.
+func TestVentasEjemplo_SeImporta(t *testing.T) {
+	var buf bytes.Buffer
+	if err := WriteVentasEjemplo(&buf); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := ParseVentas(&buf)
+	if err != nil || len(rows) == 0 {
+		t.Fatalf("filas = %+v, err = %v", rows, err)
+	}
+	for _, r := range rows {
+		if r.Nombre == "" || !r.CantidadValida {
+			t.Errorf("fila inválida: %+v", r)
+		}
+	}
+}

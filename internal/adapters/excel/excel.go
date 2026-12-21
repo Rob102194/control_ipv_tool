@@ -103,8 +103,8 @@ func ParseRecetas(r io.Reader) ([]RecetaRow, error) {
 	return out, nil
 }
 
-// ParseVentas lee la hoja de ventas (columnas 'Nombre' y 'Cantidad', con esa
-// capitalización, igual que la versión Python).
+// ParseVentas lee la hoja de ventas (columnas 'Nombre' y 'Cantidad'). Una
+// fila con cantidad y sin nombre se devuelve con Nombre vacío.
 func ParseVentas(r io.Reader) ([]VentaRow, error) {
 	table, err := readSheet(r)
 	if err != nil {
@@ -112,13 +112,14 @@ func ParseVentas(r io.Reader) ([]VentaRow, error) {
 	}
 	idx, err := table.requireColumns("Nombre", "Cantidad")
 	if err != nil {
-		return nil, fmt.Errorf("La primera fila del Excel debe tener los títulos «Nombre» y «Cantidad», escritos así. Tu archivo tiene: %s.", strings.Join(table.titulos(), ", "))
+		return nil, fmt.Errorf("La primera fila del Excel debe tener los títulos «Nombre» y «Cantidad». Tu archivo tiene: %s.", strings.Join(table.titulos(), ", "))
 	}
 
 	var out []VentaRow
 	for i, row := range table.data {
 		nombre := strings.TrimSpace(cell(row, idx["Nombre"]))
-		if nombre == "" {
+		// Sin nombre pero con cantidad se devuelve igual, para poder avisar.
+		if nombre == "" && cell(row, idx["Cantidad"]) == "" {
 			continue
 		}
 		var sinFormato []string
@@ -138,6 +139,23 @@ func ParseVentas(r io.Reader) ([]VentaRow, error) {
 }
 
 // --- Export ---------------------------------------------------------
+
+// WriteVentasEjemplo escribe el Excel de ejemplo para importar ventas.
+func WriteVentasEjemplo(w io.Writer) error {
+	f := excelize.NewFile()
+	defer f.Close()
+	const sheet = "Ventas"
+	f.SetSheetName(f.GetSheetName(0), sheet)
+	for i, fila := range [][]any{{"Nombre", "Cantidad"}, {"MOJITO", 12}, {"CAFÉ CON LECHE", 8}} {
+		if err := f.SetSheetRow(sheet, fmt.Sprintf("A%d", i+1), &fila); err != nil {
+			return err
+		}
+	}
+	if err := f.SetColWidth(sheet, "A", "A", 32); err != nil {
+		return err
+	}
+	return f.Write(w)
+}
 
 // WriteProductos escribe la hoja 'Productos' con columnas nombre, unidad_medida.
 func WriteProductos(w io.Writer, rows []ProductoRow) error {
@@ -229,13 +247,23 @@ func (t sheetTable) titulos() []string {
 	return out
 }
 
+var sinTildes = strings.NewReplacer("á", "a", "é", "e", "í", "i", "ó", "o", "ú", "u")
+
+// mismoTitulo compara dos títulos sin contar mayúsculas, tildes ni espacios.
+func mismoTitulo(a, b string) bool {
+	norm := func(s string) string {
+		return strings.Join(strings.Fields(sinTildes.Replace(strings.ToLower(s))), " ")
+	}
+	return norm(a) == norm(b)
+}
+
 func (t sheetTable) requireColumns(names ...string) (map[string]int, error) {
 	idx := make(map[string]int, len(names))
 	var faltan []string
 	for _, n := range names {
 		pos := -1
 		for i, h := range t.header {
-			if h == n {
+			if mismoTitulo(h, n) {
 				pos = i
 				break
 			}

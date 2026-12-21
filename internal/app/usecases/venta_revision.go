@@ -2,6 +2,7 @@ package usecases
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"strings"
 
@@ -11,13 +12,23 @@ import (
 
 // NombreSinReceta es un nombre del archivo que no coincide con ninguna receta.
 type NombreSinReceta struct {
-	Nombre   string
+	Nombre string
+	// Filas y Unidades son las que ese nombre suma en el archivo.
+	Filas    int
 	Unidades int
 	// Igual es la receta que solo se distingue por mayúsculas, tildes o
 	// espacios; vacío si no hay.
 	Igual string
 	// Parecidas son recetas de nombre casi igual, de más a menos parecida.
 	Parecidas []string
+	// EsTotal: el nombre parece la fila de totales del Excel, no una receta.
+	EsTotal bool
+}
+
+// FilaSinNombre es una fila con cantidad y sin receta: no se importa.
+type FilaSinNombre struct {
+	Fila     int
+	Cantidad string
 }
 
 // RevisionVentas es lo que pasaría al importar un archivo, sin escribir nada.
@@ -29,6 +40,12 @@ type RevisionVentas struct {
 	Existentes int
 	Repetidas  int
 	SinReceta  []NombreSinReceta
+	SinNombre  []FilaSinNombre
+	// ConHoja: la fecha ya tiene hoja IPV guardada, que quedará atrás.
+	ConHoja bool
+	// IgualA es el día cercano que ya tiene casi las mismas ventas (señal de que
+	// se eligió el archivo o la fecha de otro día); cero si no hay.
+	IgualA domain.Date
 }
 
 // Revisar valida el archivo igual que Importar y cuenta lo que cambiaría.
@@ -45,14 +62,13 @@ func (s *VentaService) Revisar(ctx context.Context, rows []ImportVentaItem, f do
 	if err != nil {
 		return RevisionVentas{}, err
 	}
-
-	type renglon struct {
-		nombre   string
-		cantidad int
+	hoja, err := s.Repos.InventarioDiario().ListarPorFecha(ctx, f)
+	if err != nil {
+		return RevisionVentas{}, err
 	}
-	restantes := make(map[renglon]int, len(previas))
-	for _, v := range previas {
-		restantes[renglon{v.RecetaNombre, v.Cantidad}]++
+	igualA, err := s.diaConLasMismas(ctx, ventas, f)
+	if err != nil {
+		return RevisionVentas{}, err
 	}
 	existe := make(map[string]bool, len(recetas))
 	nombres := make([]string, len(recetas))
@@ -61,14 +77,19 @@ func (s *VentaService) Revisar(ctx context.Context, rows []ImportVentaItem, f do
 		nombres[i] = r.Nombre
 	}
 
-	out := RevisionVentas{Ventas: len(ventas), Existentes: len(previas), SinReceta: []NombreSinReceta{}}
+	out := RevisionVentas{
+		Ventas: len(ventas), Existentes: len(previas), Repetidas: coincidencias(ventas, previas),
+		SinReceta: []NombreSinReceta{}, SinNombre: []FilaSinNombre{},
+		ConHoja: len(hoja) > 0, IgualA: igualA,
+	}
+	for _, row := range rows {
+		if row.Nombre == "" {
+			out.SinNombre = append(out.SinNombre, FilaSinNombre{Fila: row.Fila, Cantidad: row.RawCantidad})
+		}
+	}
 	pos := map[string]int{}
 	for _, v := range ventas {
 		out.Unidades += v.Cantidad
-		if k := (renglon{v.RecetaNombre, v.Cantidad}); restantes[k] > 0 {
-			restantes[k]--
-			out.Repetidas++
-		}
 		if existe[v.RecetaNombre] {
 			continue
 		}
@@ -77,32 +98,91 @@ func (s *VentaService) Revisar(ctx context.Context, rows []ImportVentaItem, f do
 			i = len(out.SinReceta)
 			pos[v.RecetaNombre] = i
 			igual, parecidas := buscarParecidas(v.RecetaNombre, nombres)
-			out.SinReceta = append(out.SinReceta, NombreSinReceta{Nombre: v.RecetaNombre, Igual: igual, Parecidas: parecidas})
+			out.SinReceta = append(out.SinReceta, NombreSinReceta{Nombre: v.RecetaNombre, Igual: igual, Parecidas: parecidas, EsTotal: esTotal(v.RecetaNombre)})
 		}
+		out.SinReceta[i].Filas++
 		out.SinReceta[i].Unidades += v.Cantidad
 	}
 	return out, nil
 }
 
-// AplicarEquivalencias cambia los nombres del archivo por la receta elegida
-// para cada uno. La receta tiene que existir: si no, se crearía una vacía, que
-// es justo lo que se quería evitar.
-func (s *VentaService) AplicarEquivalencias(ctx context.Context, rows []ImportVentaItem, equivalencias map[string]string) error {
+// coincidencias cuenta cuántas ventas de a están en b con la misma receta y
+// cantidad; cada una de b cuenta una sola vez.
+func coincidencias(a, b []domain.Venta) int {
+	type renglon struct {
+		nombre   string
+		cantidad int
+	}
+	restantes := make(map[renglon]int, len(b))
+	for _, v := range b {
+		restantes[renglon{v.RecetaNombre, v.Cantidad}]++
+	}
+	n := 0
+	for _, v := range a {
+		if k := (renglon{v.RecetaNombre, v.Cantidad}); restantes[k] > 0 {
+			restantes[k]--
+			n++
+		}
+	}
+	return n
+}
+
+const (
+	diasCercanos = 7
+	// Con menos ventas, que dos días coincidan no significa nada.
+	minVentasComparables = 3
+)
+
+// diaConLasMismas busca, del más cercano al más lejano, un día de la misma
+// semana que ya tenga al menos el 90 % de las ventas del archivo.
+func (s *VentaService) diaConLasMismas(ctx context.Context, ventas []domain.Venta, f domain.Date) (domain.Date, error) {
+	if len(ventas) < minVentasComparables {
+		return domain.Date{}, nil
+	}
+	for n := 1; n <= diasCercanos; n++ {
+		for _, d := range []domain.Date{f.AddDays(-n), f.AddDays(n)} {
+			otras, err := s.Repos.Ventas().ListarPorFecha(ctx, d)
+			if err != nil {
+				return domain.Date{}, err
+			}
+			if coincidencias(ventas, otras)*10 >= len(ventas)*9 {
+				return d, nil
+			}
+		}
+	}
+	return domain.Date{}, nil
+}
+
+// esTotal reconoce la fila de totales que muchos sistemas ponen al final.
+func esTotal(nombre string) bool {
+	p := strings.Fields(strings.Trim(normalizarNombre(nombre), ":."))
+	return len(p) > 0 && (p[0] == "TOTAL" || p[0] == "TOTALES" || p[0] == "SUBTOTAL" || p[0] == "SUMA")
+}
+
+// AplicarDecisiones aplica lo elegido en la revisión: quita las filas de los
+// nombres en omitir y cambia los de equivalencias por su receta. La receta tiene
+// que existir: si no, se crearía una vacía, que es justo lo que se quería evitar.
+func (s *VentaService) AplicarDecisiones(ctx context.Context, rows []ImportVentaItem, equivalencias map[string]string, omitir []string) ([]ImportVentaItem, error) {
 	for _, receta := range equivalencias {
 		hay, err := existe(s.Repos.Recetas().BuscarPorNombre(ctx, receta))
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if !hay {
-			return &domain.ValidationError{Msg: "La receta «" + receta + "» ya no existe. Revisa el archivo otra vez."}
+			return nil, &domain.ValidationError{Msg: "La receta «" + receta + "» ya no existe. Revisa el archivo otra vez."}
 		}
 	}
-	for i := range rows {
-		if receta, ok := equivalencias[rows[i].Nombre]; ok {
-			rows[i].Nombre = receta
+	out := make([]ImportVentaItem, 0, len(rows))
+	for _, row := range rows {
+		if slices.Contains(omitir, row.Nombre) {
+			continue
 		}
+		if receta, ok := equivalencias[row.Nombre]; ok {
+			row.Nombre = receta
+		}
+		out = append(out, row)
 	}
-	return nil
+	return out, nil
 }
 
 const maxParecidas = 3

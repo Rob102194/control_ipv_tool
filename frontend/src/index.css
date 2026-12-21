@@ -24,7 +24,8 @@
   --col-n: #4d6662;
   --regla: #cfdad7;           /* reglas entre campos */
   --regla-fina: #e2e8e6;      /* reglas entre renglones */
-  --caja: #b8c7c3;            /* borde de los campos editables */
+  --caja: #b8c7c3;            /* borde de las casillas de la hoja IPV */
+  --caja-campo: #7d908b;      /* borde de los campos de formulario (3:1 sobre papel) */
   --tinta: #14171a;           /* datos */
   --tinta-2: #3e4a48;         /* texto secundario sobre blanco (7:1) */
   --faltante: #c8102e;
@@ -54,7 +55,7 @@
   --accent-foreground: var(--tinta);
   --destructive: var(--faltante);
   --border: var(--regla);
-  --input: var(--caja);
+  --input: var(--caja-campo);
   --ring: var(--tinta-form);
 }
 

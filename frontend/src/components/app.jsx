@@ -1,4 +1,4 @@
-import React, { useId, useState } from 'react';
+import React, { cloneElement, isValidElement, useId, useState } from 'react';
 import { Check, ChevronsUpDown, Loader2, X, AlertTriangle, CircleCheck, Info, OctagonX } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -101,17 +101,24 @@ export function Marca({ tipo = 'neutro', className, children }) {
   );
 }
 
-// Etiqueta + control + ayuda o error. `children` recibe el id del control.
+// Etiqueta + control + ayuda o error. `children` recibe el id del control. La
+// ayuda o el error quedan unidos al control: el lector de pantalla los lee al
+// enfocarlo.
 export function Campo({ etiqueta, ayuda, error, className, children }) {
   const id = useId();
+  const idTexto = `${id}-texto`;
+  let control = typeof children === 'function' ? children({ id, invalid: !!error }) : children;
+  if ((error || ayuda) && isValidElement(control)) {
+    control = cloneElement(control, { 'aria-describedby': idTexto });
+  }
   return (
     <div className={cn('flex flex-col gap-1.5', className)}>
       {etiqueta && <Label htmlFor={id} className="etiqueta">{etiqueta}</Label>}
-      {typeof children === 'function' ? children({ id, invalid: !!error }) : children}
+      {control}
       {error ? (
-        <p className="text-[13px] font-medium text-faltante">{error}</p>
+        <p id={idTexto} className="text-[13px] font-medium text-faltante">{error}</p>
       ) : ayuda ? (
-        <p className="text-[13px] text-tinta-2">{ayuda}</p>
+        <p id={idTexto} className="text-[13px] text-tinta-2">{ayuda}</p>
       ) : null}
     </div>
   );
@@ -125,7 +132,7 @@ export const Selector = React.forwardRef(function Selector({ className, invalid,
       <select
         ref={ref}
         aria-invalid={invalid || undefined}
-        className="h-9 w-full appearance-none rounded-sm border border-input bg-hoja pr-9 pl-3 text-sm text-tinta outline-none hover:border-form-media focus-visible:border-form focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-form aria-invalid:border-faltante"
+        className="h-9 w-full appearance-none rounded-sm border border-input bg-hoja pr-9 pl-3 text-sm text-tinta outline-none hover:border-form focus-visible:border-form focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-form aria-invalid:border-faltante"
         {...props}
       >
         {children}
@@ -183,6 +190,7 @@ export function Combobox({
   invalid = false,
   className,
   'aria-label': ariaLabel,
+  'aria-describedby': ariaDescribedby,
 }) {
   const [abierto, setAbierto] = useState(false);
   const elegida = fijo ? null : opciones.find((o) => o.id === value);
@@ -197,9 +205,10 @@ export function Combobox({
             role="combobox"
             aria-expanded={abierto}
             aria-label={ariaLabel}
+            aria-describedby={ariaDescribedby}
             aria-invalid={invalid || undefined}
             className={cn(
-              'flex h-9 w-full items-center gap-2 rounded-sm border border-input bg-hoja pl-3 text-left text-sm outline-none hover:border-form-media focus-visible:border-form focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-form aria-invalid:border-faltante',
+              'flex h-9 w-full items-center gap-2 rounded-sm border border-input bg-hoja pl-3 text-left text-sm outline-none hover:border-form focus-visible:border-form focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-form aria-invalid:border-faltante',
               limpiable && elegida ? 'pr-16' : 'pr-9'
             )}
           >

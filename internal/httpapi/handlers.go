@@ -345,6 +345,35 @@ func (a *api) ventaCreate(w http.ResponseWriter, r *http.Request) {
 	respondJSON(w, http.StatusCreated, toVentaDTO(v))
 }
 
+// ventasCrearMultiples crea varias ventas de una vez (deshacer un borrado).
+func (a *api) ventasCrearMultiples(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Ventas []ventaInputDTO `json:"ventas" validate:"required,min=1,dive"`
+	}
+	if !a.decode(w, r, &in) {
+		return
+	}
+	ucs := make([]usecases.VentaInput, len(in.Ventas))
+	for i, v := range in.Ventas {
+		uc, err := v.toUC()
+		if err != nil {
+			a.fail(w, r, err)
+			return
+		}
+		ucs[i] = uc
+	}
+	vs, err := a.svc.Ventas.CrearMultiples(r.Context(), ucs)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	out := make([]ventaDTO, len(vs))
+	for i, v := range vs {
+		out[i] = toVentaDTO(v)
+	}
+	respondJSON(w, http.StatusCreated, out)
+}
+
 func (a *api) ventaUpdate(w http.ResponseWriter, r *http.Request) {
 	var in ventaInputDTO
 	if !a.decode(w, r, &in) {

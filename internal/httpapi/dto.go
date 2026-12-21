@@ -352,15 +352,24 @@ type importVentasDTO struct {
 	// Equivalencias: nombre del archivo -> receta existente a la que se apuntan
 	// sus ventas. Los nombres sin receta que no estén aquí crean una nueva.
 	Equivalencias map[string]string `json:"equivalencias"`
+	// Omitir: nombres del archivo cuyas filas no se importan.
+	Omitir []string `json:"omitir"`
 }
 
 // revisión de ventas y lista de días
 
 type nombreSinRecetaDTO struct {
 	Nombre    string   `json:"nombre"`
+	Filas     int      `json:"filas"`
 	Unidades  int      `json:"unidades"`
 	Igual     string   `json:"igual"`
 	Parecidas []string `json:"parecidas"`
+	EsTotal   bool     `json:"es_total"`
+}
+
+type filaSinNombreDTO struct {
+	Fila     int    `json:"fila"`
+	Cantidad string `json:"cantidad"`
 }
 
 type revisionVentasDTO struct {
@@ -369,6 +378,9 @@ type revisionVentasDTO struct {
 	Existentes int                  `json:"existentes"`
 	Repetidas  int                  `json:"repetidas"`
 	SinReceta  []nombreSinRecetaDTO `json:"sin_receta"`
+	SinNombre  []filaSinNombreDTO   `json:"sin_nombre"`
+	ConHoja    bool                 `json:"con_hoja"`
+	IgualA     string               `json:"igual_a"` // fecha, o "" si no hay
 }
 
 type diaVentasDTO struct {

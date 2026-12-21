@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strconv"
 	"strings"
 
 	"github.com/Rob102194/control_ipv_tool/internal/core/domain"
@@ -215,35 +216,62 @@ func cantidadEntera(c float64) (int, bool) {
 	return int(r), true
 }
 
+// maxErroresFila acota el mensaje de un archivo con casi todo mal.
+const maxErroresFila = 15
+
 // ventasDeFilas valida las filas del archivo y las convierte en ventas de f. Si
-// alguna no vale, devuelve un ValidationError con todas las líneas de error.
+// alguna no vale, devuelve un ValidationError con todas las líneas de error. Las
+// filas sin nombre no se importan: Revisar avisa de ellas.
 func (s *VentaService) ventasDeFilas(rows []ImportVentaItem, f domain.Date) ([]domain.Venta, error) {
 	var errsFila []string
 	var aCrear []domain.Venta
 	for _, row := range rows {
-		if !row.CantidadValida {
-			errsFila = append(errsFila, fmt.Sprintf(
-				"Fila %d: Cantidad inválida (%s) para la receta '%s'", row.Fila, row.RawCantidad, row.Nombre))
+		if row.Nombre == "" {
 			continue
 		}
-		cant, ok := cantidadEntera(row.Cantidad)
-		if !ok {
-			errsFila = append(errsFila, fmt.Sprintf(
-				"Fila %d: La cantidad debe ser un número entero (%s) para la receta '%s'", row.Fila, row.RawCantidad, row.Nombre))
+		cant, motivo := cantidadDeFila(row)
+		if motivo != "" {
+			errsFila = append(errsFila, fmt.Sprintf("Fila %d, %s: %s", row.Fila, row.Nombre, motivo))
 			continue
 		}
 		aCrear = append(aCrear, domain.Venta{
 			ID: s.IDs.New(), RecetaNombre: row.Nombre, Cantidad: cant, Fecha: f,
 		})
 	}
-	if len(errsFila) > 0 {
-		return nil, &domain.ValidationError{Msg: strings.Join(errsFila, "\n")}
+	if n := len(errsFila); n > 0 {
+		if n > maxErroresFila {
+			errsFila = append(errsFila[:maxErroresFila], fmt.Sprintf("Y %d filas más con errores.", n-maxErroresFila))
+		}
+		return nil, &domain.ValidationError{
+			Msg: "Corrige estas filas en el Excel, guárdalo y vuelve a elegirlo:\n" + strings.Join(errsFila, "\n"),
+		}
 	}
 	// Con "reemplazar", un archivo vacío borraría las ventas del día.
 	if len(aCrear) == 0 {
 		return nil, &domain.ValidationError{Msg: "El archivo no contiene ventas."}
 	}
 	return aCrear, nil
+}
+
+// cantidadDeFila devuelve la cantidad de una fila o el motivo por el que no vale.
+func cantidadDeFila(row ImportVentaItem) (cant int, motivo string) {
+	dice := strings.Replace(row.RawCantidad, ".", ",", 1)
+	if row.CantidadValida {
+		if c, ok := cantidadEntera(row.Cantidad); ok {
+			return c, ""
+		}
+		if row.Cantidad > math.MaxInt32 {
+			return 0, fmt.Sprintf("la cantidad es demasiado grande (dice %s).", dice)
+		}
+		return 0, fmt.Sprintf("la cantidad debe ser un número entero, sin decimales (dice %s).", dice)
+	}
+	if strings.TrimSpace(row.RawCantidad) == "" {
+		return 0, "falta la cantidad."
+	}
+	if _, err := strconv.ParseFloat(row.RawCantidad, 64); err == nil {
+		return 0, fmt.Sprintf("la cantidad debe ser mayor que cero (dice %s).", dice)
+	}
+	return 0, fmt.Sprintf("la cantidad no es un número (dice «%s»).", row.RawCantidad)
 }
 
 // Importar crea automáticamente las recetas cuyo nombre no exista (sin
@@ -301,12 +329,12 @@ func (s *VentaService) Importar(ctx context.Context, rows []ImportVentaItem, fec
 
 		var nuevas []domain.Receta
 		vistas := map[string]bool{}
-		for _, row := range rows {
-			if enDB[row.Nombre] || vistas[row.Nombre] {
+		for _, v := range aCrear {
+			if enDB[v.RecetaNombre] || vistas[v.RecetaNombre] {
 				continue
 			}
-			vistas[row.Nombre] = true
-			nuevas = append(nuevas, domain.Receta{ID: s.IDs.New(), Nombre: row.Nombre, Activa: true})
+			vistas[v.RecetaNombre] = true
+			nuevas = append(nuevas, domain.Receta{ID: s.IDs.New(), Nombre: v.RecetaNombre, Activa: true})
 		}
 		if len(nuevas) > 0 {
 			if _, err := r.Recetas().CrearMultiples(ctx, nuevas); err != nil {
