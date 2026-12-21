@@ -177,17 +177,9 @@ func (a *api) ventasImportar(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	rows, err := excel.ParseVentas(bytes.NewReader(data))
-	if err != nil {
-		a.fail(w, r, domain.Invalid("archivo_base64", err.Error()))
+	items, ok := a.ventasDeExcel(w, r, data)
+	if !ok {
 		return
-	}
-	items := make([]usecases.ImportVentaItem, len(rows))
-	for i, x := range rows {
-		items[i] = usecases.ImportVentaItem{
-			Fila: x.Fila, Nombre: x.Nombre, Cantidad: x.Cantidad,
-			CantidadValida: x.CantidadValida, RawCantidad: x.RawCantidad,
-		}
 	}
 
 	var fecha *domain.Date
@@ -200,6 +192,10 @@ func (a *api) ventasImportar(w http.ResponseWriter, r *http.Request) {
 		fecha = &d
 	}
 
+	if err := a.svc.Ventas.AplicarEquivalencias(r.Context(), items, in.Equivalencias); err != nil {
+		a.fail(w, r, err)
+		return
+	}
 	res, err := a.svc.Ventas.Importar(r.Context(), items, fecha, usecases.ModoImportVentas(in.SiExisten))
 	var ya *usecases.VentasExistentesError
 	if errors.As(err, &ya) {
@@ -230,4 +226,55 @@ func (a *api) ventasImportar(w http.ResponseWriter, r *http.Request) {
 
 func pluralVentas(n int) string {
 	return "Se importaron " + strconv.Itoa(n) + " ventas correctamente"
+}
+
+func (a *api) ventasDeExcel(w http.ResponseWriter, r *http.Request, data []byte) ([]usecases.ImportVentaItem, bool) {
+	rows, err := excel.ParseVentas(bytes.NewReader(data))
+	if err != nil {
+		a.fail(w, r, domain.Invalid("archivo_base64", err.Error()))
+		return nil, false
+	}
+	items := make([]usecases.ImportVentaItem, len(rows))
+	for i, x := range rows {
+		items[i] = usecases.ImportVentaItem{
+			Fila: x.Fila, Nombre: x.Nombre, Cantidad: x.Cantidad,
+			CantidadValida: x.CantidadValida, RawCantidad: x.RawCantidad,
+		}
+	}
+	return items, true
+}
+
+// ventasRevisar dice qué pasaría al importar el archivo, sin escribir nada.
+func (a *api) ventasRevisar(w http.ResponseWriter, r *http.Request) {
+	var in importVentasDTO
+	if !a.decode(w, r, &in) {
+		return
+	}
+	fecha, err := domain.ParseDate(in.Fecha)
+	if err != nil {
+		a.fail(w, r, domain.Invalid("fecha", "Elige la fecha de las ventas."))
+		return
+	}
+	data, ok := a.decodeArchivo(w, r, in.ArchivoBase64)
+	if !ok {
+		return
+	}
+	items, ok := a.ventasDeExcel(w, r, data)
+	if !ok {
+		return
+	}
+	rev, err := a.svc.Ventas.Revisar(r.Context(), items, fecha)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	out := revisionVentasDTO{
+		Ventas: rev.Ventas, Unidades: rev.Unidades,
+		Existentes: rev.Existentes, Repetidas: rev.Repetidas,
+		SinReceta: make([]nombreSinRecetaDTO, len(rev.SinReceta)),
+	}
+	for i, n := range rev.SinReceta {
+		out.SinReceta[i] = nombreSinRecetaDTO(n)
+	}
+	respondJSON(w, http.StatusOK, out)
 }

@@ -270,8 +270,19 @@ func (a *api) recetaDelete(w http.ResponseWriter, r *http.Request) {
 
 // ============================ Ventas ==============================
 
+// ventasList devuelve todas las ventas o, con ?fecha=, solo las de ese día.
 func (a *api) ventasList(w http.ResponseWriter, r *http.Request) {
-	vs, err := a.svc.Ventas.Listar(r.Context())
+	var vs []domain.Venta
+	var err error
+	if r.URL.Query().Has("fecha") {
+		fecha, ok := a.fechaQuery(w, r)
+		if !ok {
+			return
+		}
+		vs, err = a.svc.Ventas.ListarPorFecha(r.Context(), fecha)
+	} else {
+		vs, err = a.svc.Ventas.Listar(r.Context())
+	}
 	if err != nil {
 		a.fail(w, r, err)
 		return
@@ -279,6 +290,30 @@ func (a *api) ventasList(w http.ResponseWriter, r *http.Request) {
 	out := make([]ventaDTO, len(vs))
 	for i, v := range vs {
 		out[i] = toVentaDTO(v)
+	}
+	respondJSON(w, http.StatusOK, out)
+}
+
+// ventasDias resume cada día entre ?desde= y ?hasta=, también los que no tienen
+// ventas.
+func (a *api) ventasDias(w http.ResponseWriter, r *http.Request) {
+	desde, err1 := domain.ParseDate(r.URL.Query().Get("desde"))
+	hasta, err2 := domain.ParseDate(r.URL.Query().Get("hasta"))
+	if err1 != nil || err2 != nil {
+		a.fail(w, r, domain.Invalid("fecha", "Formato de fecha inválido. Use YYYY-MM-DD"))
+		return
+	}
+	dias, err := a.svc.Ventas.ResumenDias(r.Context(), desde, hasta)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	out := make([]diaVentasDTO, len(dias))
+	for i, d := range dias {
+		out[i] = diaVentasDTO{
+			Fecha: d.Fecha.String(), Ventas: d.Ventas, Unidades: d.Unidades,
+			Hoja: string(d.Hoja), RecetasSinIngredientes: d.RecetasSinIngredientes,
+		}
 	}
 	respondJSON(w, http.StatusOK, out)
 }

@@ -178,6 +178,15 @@
     text-transform: uppercase;
     color: var(--tinta-form);
   }
+  /* Tabla que se desplaza con la página: la cabecera se detiene bajo la barra
+     superior (52px). En móvil no se fija: esa barra cambia de alto. */
+  .tabla-pagina thead th { top: 52px; }
+  @media (max-width: 767px) {
+    .tabla-pagina thead th { position: static; }
+    .tabla.tabla-pagina :is(th, td) { padding-inline: 5px; }
+    .tabla.tabla-pagina :is(th, td):first-child { padding-left: 10px; }
+    .tabla.tabla-pagina :is(th, td):last-child { padding-right: 10px; }
+  }
   .tabla tbody td {
     height: 36px;
     padding: 0 12px;

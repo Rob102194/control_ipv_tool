@@ -215,24 +215,9 @@ func cantidadEntera(c float64) (int, bool) {
 	return int(r), true
 }
 
-// Importar crea automáticamente las recetas cuyo nombre no exista (sin
-// ingredientes) y luego inserta las ventas. Si alguna fila tiene una cantidad
-// inválida, no inserta nada y devuelve un ValidationError con todas las líneas
-// de error. A diferencia de la versión Python, rechaza cantidades con decimales
-// y no repite la importación de una fecha sin que se elija un modo.
-func (s *VentaService) Importar(ctx context.Context, rows []ImportVentaItem, fecha *domain.Date, modo ModoImportVentas) (ImportVentasResult, error) {
-	switch modo {
-	case ImportVentasPreguntar, ImportVentasReemplazar, ImportVentasAgregar:
-	default:
-		return ImportVentasResult{}, domain.Invalid("si_existen", "debe ser 'reemplazar' o 'agregar'")
-	}
-	f := s.Clock.Today()
-	if fecha != nil && !fecha.IsZero() {
-		f = *fecha
-	}
-
-	// El archivo se valida entero antes de mirar la BD: no tiene sentido
-	// preguntar si reemplazar por algo que no se puede importar.
+// ventasDeFilas valida las filas del archivo y las convierte en ventas de f. Si
+// alguna no vale, devuelve un ValidationError con todas las líneas de error.
+func (s *VentaService) ventasDeFilas(rows []ImportVentaItem, f domain.Date) ([]domain.Venta, error) {
 	var errsFila []string
 	var aCrear []domain.Venta
 	for _, row := range rows {
@@ -252,15 +237,40 @@ func (s *VentaService) Importar(ctx context.Context, rows []ImportVentaItem, fec
 		})
 	}
 	if len(errsFila) > 0 {
-		return ImportVentasResult{}, &domain.ValidationError{Msg: strings.Join(errsFila, "\n")}
+		return nil, &domain.ValidationError{Msg: strings.Join(errsFila, "\n")}
 	}
 	// Con "reemplazar", un archivo vacío borraría las ventas del día.
 	if len(aCrear) == 0 {
-		return ImportVentasResult{}, &domain.ValidationError{Msg: "El archivo no contiene ventas."}
+		return nil, &domain.ValidationError{Msg: "El archivo no contiene ventas."}
+	}
+	return aCrear, nil
+}
+
+// Importar crea automáticamente las recetas cuyo nombre no exista (sin
+// ingredientes) y luego inserta las ventas. Si alguna fila tiene una cantidad
+// inválida, no inserta nada y devuelve un ValidationError con todas las líneas
+// de error. A diferencia de la versión Python, rechaza cantidades con decimales
+// y no repite la importación de una fecha sin que se elija un modo.
+func (s *VentaService) Importar(ctx context.Context, rows []ImportVentaItem, fecha *domain.Date, modo ModoImportVentas) (ImportVentasResult, error) {
+	switch modo {
+	case ImportVentasPreguntar, ImportVentasReemplazar, ImportVentasAgregar:
+	default:
+		return ImportVentasResult{}, domain.Invalid("si_existen", "debe ser 'reemplazar' o 'agregar'")
+	}
+	f := s.Clock.Today()
+	if fecha != nil && !fecha.IsZero() {
+		f = *fecha
+	}
+
+	// El archivo se valida entero antes de mirar la BD: no tiene sentido
+	// preguntar si reemplazar por algo que no se puede importar.
+	aCrear, err := s.ventasDeFilas(rows, f)
+	if err != nil {
+		return ImportVentasResult{}, err
 	}
 
 	var result ImportVentasResult
-	err := s.UOW.Do(ctx, func(r ports.Repos) error {
+	err = s.UOW.Do(ctx, func(r ports.Repos) error {
 		previas, err := r.Ventas().ListarPorFecha(ctx, f)
 		if err != nil {
 			return err

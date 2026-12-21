@@ -122,7 +122,9 @@ func mountAPI(r chi.Router, a *api) {
 	reg("GET", "/ventas", a.ventasList)
 	reg("POST", "/ventas", a.ventaCreate)
 	reg("POST", "/ventas/delete-multiple", a.ventasDeleteMultiple)
+	reg("GET", "/ventas/dias", a.ventasDias) // nuevo, sin paridad con Python
 	reg("POST", "/ventas/importar", a.ventasImportar)
+	reg("POST", "/ventas/importar/revisar", a.ventasRevisar) // nuevo, sin paridad con Python
 	reg("GET", "/ventas/{id}", a.ventaGet)
 	reg("PUT", "/ventas/{id}", a.ventaUpdate)
 	reg("DELETE", "/ventas/{id}", a.ventaDelete)

@@ -349,6 +349,34 @@ type importVentasDTO struct {
 	// SiExisten: "reemplazar" o "agregar" si la fecha ya tiene ventas; vacío
 	// responde 409 con `ventas_existentes` sin escribir nada.
 	SiExisten string `json:"si_existen"`
+	// Equivalencias: nombre del archivo -> receta existente a la que se apuntan
+	// sus ventas. Los nombres sin receta que no estén aquí crean una nueva.
+	Equivalencias map[string]string `json:"equivalencias"`
+}
+
+// revisión de ventas y lista de días
+
+type nombreSinRecetaDTO struct {
+	Nombre    string   `json:"nombre"`
+	Unidades  int      `json:"unidades"`
+	Igual     string   `json:"igual"`
+	Parecidas []string `json:"parecidas"`
+}
+
+type revisionVentasDTO struct {
+	Ventas     int                  `json:"ventas"`
+	Unidades   int                  `json:"unidades"`
+	Existentes int                  `json:"existentes"`
+	Repetidas  int                  `json:"repetidas"`
+	SinReceta  []nombreSinRecetaDTO `json:"sin_receta"`
+}
+
+type diaVentasDTO struct {
+	Fecha                  string   `json:"fecha"`
+	Ventas                 int      `json:"ventas"`
+	Unidades               int      `json:"unidades"`
+	Hoja                   string   `json:"hoja"`
+	RecetasSinIngredientes []string `json:"recetas_sin_ingredientes"`
 }
 
 // configuración del negocio

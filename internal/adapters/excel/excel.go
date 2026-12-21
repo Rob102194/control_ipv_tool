@@ -112,7 +112,7 @@ func ParseVentas(r io.Reader) ([]VentaRow, error) {
 	}
 	idx, err := table.requireColumns("Nombre", "Cantidad")
 	if err != nil {
-		return nil, fmt.Errorf("el archivo debe contener las columnas 'Nombre' y 'Cantidad'")
+		return nil, fmt.Errorf("La primera fila del Excel debe tener los títulos «Nombre» y «Cantidad», escritos así. Tu archivo tiene: %s.", strings.Join(table.titulos(), ", "))
 	}
 
 	var out []VentaRow
@@ -189,7 +189,7 @@ type sheetTable struct {
 func readSheet(r io.Reader) (sheetTable, error) {
 	f, err := excelize.OpenReader(r)
 	if err != nil {
-		return sheetTable{}, fmt.Errorf("no se pudo leer el archivo Excel: %w", err)
+		return sheetTable{}, fmt.Errorf("No se pudo abrir el archivo. Guárdalo en Excel con el formato «Libro de Excel (.xlsx)» y vuelve a elegirlo")
 	}
 	defer f.Close()
 
@@ -202,7 +202,7 @@ func readSheet(r io.Reader) (sheetTable, error) {
 		return sheetTable{}, fmt.Errorf("no se pudieron leer las filas: %w", err)
 	}
 	if len(rows) == 0 {
-		return sheetTable{}, fmt.Errorf("la hoja está vacía")
+		return sheetTable{}, fmt.Errorf("La primera hoja del archivo está vacía")
 	}
 	raw, err := f.GetRows(sheets[0], excelize.Options{RawCellValue: true})
 	if err != nil {
@@ -213,6 +213,20 @@ func readSheet(r io.Reader) (sheetTable, error) {
 		header[i] = strings.TrimSpace(h)
 	}
 	return sheetTable{header: header, data: rows[1:], raw: raw[min(1, len(raw)):]}, nil
+}
+
+// titulos devuelve los textos de la cabecera para los mensajes de error.
+func (t sheetTable) titulos() []string {
+	var out []string
+	for _, h := range t.header {
+		if h != "" {
+			out = append(out, "«"+h+"»")
+		}
+	}
+	if len(out) == 0 {
+		return []string{"ningún título"}
+	}
+	return out
 }
 
 func (t sheetTable) requireColumns(names ...string) (map[string]int, error) {

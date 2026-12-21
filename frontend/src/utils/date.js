@@ -36,3 +36,33 @@ export function formatDateTimeEs(iso) {
         day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit',
     });
 }
+
+// "2026-06-12", -1 -> "2026-06-11" (calendario local).
+export function sumarDias(fechaISO, delta) {
+    const [y, m, d] = fechaISO.split('-').map(Number);
+    return formatDateLocal(new Date(y, m - 1, d + delta));
+}
+
+// "2026-12-18" -> "viernes 18 de diciembre" (con año si no es el actual).
+export function formatDiaSemana(fechaISO) {
+    const [y, m, d] = fechaISO.split('-').map(Number);
+    const fecha = new Date(y, m - 1, d);
+    const texto = fecha.toLocaleDateString('es-ES', {
+        weekday: 'long', day: 'numeric', month: 'long',
+        ...(y === new Date().getFullYear() ? {} : { year: 'numeric' }),
+    });
+    return texto.replace(',', '');
+}
+
+// "2026-12-18" -> "vie 18 dic", para pantallas estrechas.
+export function formatDiaCorto(fechaISO) {
+    const [y, m, d] = fechaISO.split('-').map(Number);
+    return new Date(y, m - 1, d)
+        .toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' })
+        .replace(',', '');
+}
+
+// ¿Es una fecha "YYYY-MM-DD" que existe en el calendario?
+export function esFechaISO(texto) {
+    return /^\d{4}-\d{2}-\d{2}$/.test(texto || '') && sumarDias(texto, 0) === texto;
+}

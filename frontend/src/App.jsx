@@ -23,6 +23,8 @@ const AreaForm = lazy(() => import('./views/areas/AreaForm'));
 const RecetaList = lazy(() => import('./views/recetas/RecetaList'));
 const RecetaForm = lazy(() => import('./views/recetas/RecetaForm'));
 const VentaList = lazy(() => import('./views/ventas/VentaList'));
+const VentasDia = lazy(() => import('./views/ventas/VentasDia'));
+const ImportarVentas = lazy(() => import('./views/ventas/ImportarVentas'));
 const IPVControl = lazy(() => import('./views/ipv/IPVControl'));
 const RegistroIPV = lazy(() => import('./views/ipv/RegistroIPV'));
 const ConfiguracionPage = lazy(() => import('./views/configuracion/ConfiguracionPage'));
@@ -199,6 +201,8 @@ const router = createBrowserRouter([
       { path: "/recetas/nuevo", element: <RecetaForm /> },
       { path: "/recetas/editar/:id", element: <RecetaForm /> },
       { path: "/ventas", element: <VentaList /> },
+      { path: "/ventas/importar", element: <ImportarVentas /> },
+      { path: "/ventas/:fecha", element: <VentasDia /> },
       { path: "/configuracion", element: <ConfiguracionPage /> },
       { path: "*", element: <NoEncontrada /> },
       ],

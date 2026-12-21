@@ -196,7 +196,7 @@ Paleta de impreso oficial: papel, hoja blanca, una tinta de formulario verde y t
 ### Named Rules
 **The One Size Per Table Rule.** Todas las cifras de una tabla van al mismo tamaño (14px) y tabulares. La jerarquía dentro de la tabla se hace con peso (700 en la diferencia, 600 en el ingrediente) y con fondo, nunca con tamaño.
 
-**The Decimal Comma Rule.** Las cantidades se muestran con coma decimal y tres decimales (28,000; faltante −1,000), en pantalla y en el PDF, con `fmtCantidad` de `utils/numero.js`. Al escribir se acepta coma o punto y operaciones sencillas (12+6); lo que no es una cantidad válida o es negativo se avisa y no se guarda.
+**The Decimal Comma Rule.** Las cantidades se muestran con coma decimal y tres decimales (28,000; faltante −1,000), en pantalla y en el PDF, con `fmtCantidad` de `frontend/src/utils/numero.js`. Al escribir se acepta coma o punto y operaciones sencillas (12+6); lo que no es una cantidad válida o es negativo se avisa y no se guarda.
 
 **The Printed Label Rule.** Las etiquetas de formulario son estrechas, en mayúsculas y en tinta verde. Se usan para nombrar campos y columnas, no como antetítulo encima de un encabezado.
 
