@@ -256,7 +256,7 @@
     width: 44px;
     text-align: left;
     font-size: 12px;
-    color: var(--tinta-form-media);
+    color: var(--cero);
   }
   .ipv-tabla td.ipv-col-ing {
     text-align: left;
@@ -291,7 +291,7 @@
     margin-left: 6px;
     font-size: 12px;
     font-weight: 500;
-    color: var(--tinta-form-media);
+    color: var(--cero);
   }
   /* Ingrediente fijo al desplazar en horizontal */
   .ipv-tabla .ipv-col-ing {
@@ -309,9 +309,25 @@
     background: var(--tinta-form-suave);
     color: var(--tinta);
   }
-  .ipv-tabla tbody tr:hover td.calc {
+  /* Renglón señalado o en el que se escribe: tinte opaco, también en el
+     ingrediente fijo (si fuese transparente, al desplazar la tabla las
+     casillas se verían a través del nombre justo en ese renglón). */
+  .ipv-tabla tbody tr:hover td,
+  .ipv-tabla tbody tr:focus-within td {
+    background-color: color-mix(in srgb, var(--tinta-form) 4%, var(--hoja));
+  }
+  .ipv-tabla tbody tr:hover td.calc,
+  .ipv-tabla tbody tr:focus-within td.calc {
     background: color-mix(in srgb, var(--tinta-form) 10%, var(--hoja));
   }
+  .ipv-tabla tbody tr:focus-within td.ipv-col-rgl {
+    color: var(--tinta-form);
+    font-weight: 700;
+  }
+  /* Comentario vacío: solo en el renglón señalado o con foco. */
+  .ipv-tabla .btn-comentario:not(.visible-siempre) { opacity: 0; }
+  .ipv-tabla tbody tr:hover .btn-comentario,
+  .ipv-tabla tbody tr:focus-within .btn-comentario { opacity: 1; }
   .ipv-tabla td.dif-neg { color: var(--faltante); font-weight: 700; }
   .ipv-tabla td.dif-pos { color: var(--sobrante); font-weight: 700; }
   .ipv-tabla td.dif-cero { color: var(--cero); }
@@ -337,6 +353,22 @@
     outline: none;
     border-color: var(--tinta-form);
     box-shadow: inset 0 0 0 1px var(--tinta-form);
+  }
+  /* Cifra rechazada: en rojo hasta que se escriba una válida. */
+  .celda-input.invalida,
+  .celda-input.invalida:focus {
+    border-color: var(--faltante);
+    box-shadow: inset 0 0 0 1px var(--faltante);
+  }
+  /* Inicio que no coincide con el cierre del día anterior. */
+  .celda-input.no-cuadra {
+    border-color: var(--aviso);
+    background: var(--aviso-suave);
+  }
+  /* «Alt+C comenta» solo mientras se escribe en una casilla. */
+  .pista-celda { display: none; }
+  @media (min-width: 1024px) {
+    .hoja:has(.celda-input:focus) .pista-celda { display: inline; }
   }
 
   /* Sello de estado en el cajetín */

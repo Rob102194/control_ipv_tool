@@ -40,6 +40,12 @@ const claseDiferencia = (v) => {
 
 const tieneDiferencia = (v) => Math.abs(Number(v || 0)) > 0.0005;
 
+// Renglón con diferencia y sin ningún comentario que la explique (en la
+// diferencia o en cualquier casilla del renglón).
+export const sinExplicar = (item) =>
+    tieneDiferencia(item.diferencia)
+    && !Object.values(item.comentarios || {}).some(t => t && t.trim());
+
 // Columna (8): la cifra y, si hay diferencia o ya está explicada, el botón
 // para explicarla. Es lo que se pregunta en una revisión, así que el
 // comentario puede ir aquí y no solo en la casilla que lo causó.
@@ -57,6 +63,7 @@ function CeldaDiferencia({ item, nombre, onCommentChange }) {
                 {mostrarBoton ? (
                     <ComentarioCelda
                         enTab
+                        data-explicar=""
                         comment={comentario}
                         label={`Diferencia de ${nombre}`}
                         onChange={(t) => onCommentChange(item.producto_id, 'diferencia', t)}
@@ -86,8 +93,9 @@ function Cabecera({ col, className, children }) {
 // Tabla de inventario de un área: renglones numerados, celdas editables con
 // caja y celdas calculadas tintadas (sin caja), para que no se confundan.
 // `filas` son { item, numero }: `numero` es el del renglón en el modelo, que
-// no cambia aunque se filtre la tabla.
-function AreaIPVTab({ filas, unidades = {}, onItemChange, onCommentChange }) {
+// no cambia aunque se filtre la tabla. `cierres` ({ producto_id: cifra }) es
+// el final físico del día anterior, para marcar el inicio que no cuadra.
+function AreaIPVTab({ filas, unidades = {}, cierres, fechaCierre, onItemChange, onCommentChange }) {
     return (
         <table className="tabla ipv-tabla min-w-[1040px]">
             <thead>
@@ -116,7 +124,7 @@ function AreaIPVTab({ filas, unidades = {}, onItemChange, onCommentChange }) {
                     const nombre = item.producto_nombre || 'Producto no encontrado';
                     const unidad = unidades[item.producto_id];
                     return (
-                        <tr key={item.producto_id}>
+                        <tr key={item.producto_id} data-sin-explicar={sinExplicar(item) ? '' : undefined}>
                             <td className="ipv-col-rgl">{String(numero).padStart(2, '0')}</td>
                             <td className="ipv-col-ing" title={unidad ? `${nombre} (${unidad})` : nombre}>
                                 <span className="ipv-clamp">
@@ -134,6 +142,9 @@ function AreaIPVTab({ filas, unidades = {}, onItemChange, onCommentChange }) {
                                         onChange={(value) => onItemChange(item.producto_id, c.campo, value)}
                                         onCommentChange={(comment) => onCommentChange(item.producto_id, c.campo, comment)}
                                         comment={item.comentarios ? item.comentarios[c.campo] : ''}
+                                        referencia={c.campo === 'inicio' && cierres && cierres[item.producto_id] !== undefined
+                                            ? { valor: cierres[item.producto_id], texto: `el cierre del ${fechaCierre}` }
+                                            : undefined}
                                     />
                                 </td>
                             ) : (

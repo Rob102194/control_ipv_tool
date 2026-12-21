@@ -13,7 +13,12 @@ import ComentarioCelda from './ComentarioCelda';
 //
 // Teclado: Enter o ↓ bajan a la misma columna del renglón siguiente, ↑ (o
 // Mayús+Enter) sube, Esc deshace lo escrito y Alt+C abre el comentario.
-function EditableCell({ value, onChange, onCommentChange, comment, label, campo, renglon }) {
+//
+// Una cifra no válida deja la casilla en rojo (aria-invalid, con el motivo)
+// hasta que se escribe una válida. `referencia` ({ valor, texto }) marca en
+// ámbar la casilla si su cifra no coincide con ella (el inicio frente al
+// cierre del día anterior).
+function EditableCell({ value, onChange, onCommentChange, comment, label, campo, renglon, referencia }) {
     const showToast = useToast();
     const inputRef = useRef(null);
     // null = no se está editando; mientras se edita, el texto tal cual.
@@ -21,6 +26,8 @@ function EditableCell({ value, onChange, onCommentChange, comment, label, campo,
     const [showCommentModal, setShowCommentModal] = useState(false);
     // Enter/flechas ya confirmaron la cifra: el blur que sigue no repite.
     const confirmadaRef = useRef(false);
+    // Motivo de la última cifra rechazada en esta casilla; null si no hay.
+    const [invalida, setInvalida] = useState(null);
 
     const actual = Number(value) || 0;
     const mostrado = texto ?? fmtCantidad(actual);
@@ -29,12 +36,12 @@ function EditableCell({ value, onChange, onCommentChange, comment, label, campo,
         if (texto === null) return true;
         const r = leerCantidad(texto);
         if (r.error) {
-            showToast(
-                `${label}: «${texto.trim()}» ${r.error}. Se mantiene ${fmtCantidad(actual)}.`,
-                'warning'
-            );
+            const motivo = `«${texto.trim()}» ${r.error}. Se mantiene ${fmtCantidad(actual)}.`;
+            setInvalida(motivo);
+            showToast(`${label}: ${motivo}`, 'warning');
             return false;
         }
+        setInvalida(null);
         if (r.valor !== actual) onChange(r.valor);
         return true;
     };
@@ -76,6 +83,7 @@ function EditableCell({ value, onChange, onCommentChange, comment, label, campo,
         }
         if (e.key === 'Escape' && texto !== null) {
             e.preventDefault();
+            setInvalida(null);
             editar(e.currentTarget, actual === 0 ? '' : paraEditar(actual));
             return;
         }
@@ -100,13 +108,27 @@ function EditableCell({ value, onChange, onCommentChange, comment, label, campo,
         }
     };
 
+    const noCuadra = referencia && !invalida && Math.abs(actual - referencia.valor) > 0.0005;
+    const idNota = `nota-${campo}-${renglon}`;
+    const nota = invalida
+        ? `Cifra no válida: ${invalida}`
+        : noCuadra ? `No coincide con ${referencia.texto}: ${fmtCantidad(referencia.valor)}.` : null;
+
     const input = (
         <input
             ref={inputRef}
             type="text"
             inputMode="decimal"
             autoComplete="off"
-            className={cn('celda-input', texto === null && actual === 0 && 'cero')}
+            className={cn(
+                'celda-input',
+                texto === null && actual === 0 && 'cero',
+                invalida && 'invalida',
+                noCuadra && 'no-cuadra'
+            )}
+            aria-invalid={invalida ? true : undefined}
+            aria-describedby={nota ? idNota : undefined}
+            title={nota || undefined}
             value={mostrado}
             onFocus={handleFocus}
             onBlur={handleBlur}
@@ -121,7 +143,8 @@ function EditableCell({ value, onChange, onCommentChange, comment, label, campo,
 
     return (
         <div className="flex items-center justify-end gap-1">
-            {comment ? (
+            {nota && <span id={idNota} className="sr-only">{nota}</span>}
+            {comment && !nota ? (
                 <Tooltip>
                     <TooltipTrigger asChild>{input}</TooltipTrigger>
                     <TooltipContent side="top" className="max-w-[280px]">{comment}</TooltipContent>

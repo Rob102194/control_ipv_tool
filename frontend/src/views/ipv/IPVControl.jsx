@@ -135,7 +135,7 @@ function IPVControl() {
                                                     ? <Marca tipo="exito">Guardada</Marca>
                                                     : <Marca tipo="aviso">Pendiente</Marca>}
                                             </td>
-                                            <td data-label="Con diferencia" className={cn('num', existeRegistro && conDiferencia > 0 && 'font-bold text-faltante')}>
+                                            <td data-label="Con diferencia" className={cn('num', existeRegistro && conDiferencia > 0 && 'font-bold')}>
                                                 {existeRegistro ? conDiferencia : '—'}
                                             </td>
                                             <td className="w-[1%] text-right whitespace-nowrap">

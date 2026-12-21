@@ -38,14 +38,15 @@ export function ToastProvider({ children }) {
     return (
         <ToastContext.Provider value={showToast}>
             {children}
-            <div className="fixed top-16 right-5 z-[2000] flex w-[min(380px,calc(100vw-32px))] flex-col gap-2" aria-live="polite">
+            {/* Abajo a la derecha: arriba tapaban el sello de estado de la hoja. */}
+            <div className="fixed right-5 bottom-5 z-[2000] flex w-[min(380px,calc(100vw-32px))] flex-col gap-2" aria-live="polite">
                 {toasts.map(t => {
                     const { icono: Icono, clases } = TIPOS[t.variant] || TIPOS.success;
                     return (
                         <div
                             key={t.id}
                             role="status"
-                            className={cn('flex items-start gap-3 border-2 bg-hoja px-4 py-3 text-tinta animate-in fade-in-0 slide-in-from-top-1 duration-200', clases)}
+                            className={cn('flex items-start gap-3 border-2 bg-hoja px-4 py-3 text-tinta animate-in fade-in-0 slide-in-from-bottom-1 duration-200', clases)}
                         >
                             <Icono className="toast-icono mt-px size-[18px] shrink-0" aria-hidden="true" />
                             <span className="min-w-0 flex-1">{t.message}</span>

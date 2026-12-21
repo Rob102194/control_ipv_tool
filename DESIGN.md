@@ -157,7 +157,7 @@ Paleta de impreso oficial: papel, hoja blanca, una tinta de formulario verde y t
 - **Verde Gris de Numeración** (tinta-form-media): números de columna (1)…(8), número de renglón, unidad del ingrediente, diferencia en cero, chevrones de los selectores.
 
 ### Secondary
-- **Rojo Faltante** (faltante): diferencia negativa en la hoja IPV, contador de diferencias por área, errores de campo, aviso de error y botón destructivo. Su versión suave (faltante-suave) es el fondo del aviso de error y del hover de "quitar"; faltante-hover (#a50d26) es solo el hover del botón destructivo.
+- **Rojo Faltante** (faltante): diferencia negativa en la hoja IPV, casilla con una cifra no válida, errores de campo, aviso de error y botón destructivo. Su versión suave (faltante-suave) es el fondo del aviso de error y del hover de "quitar"; faltante-hover (#a50d26) es solo el hover del botón destructivo.
 - **Azul Sobrante** (sobrante): diferencia positiva. Su versión suave (sobrante-suave) está disponible para fondos de sobrante.
 
 ### Tertiary
@@ -241,7 +241,7 @@ Impresos y firmes: rectángulos de 36px con borde de 1px, texto semibold de 14px
 
 ### Chips (Marcas)
 - **Style:** rectángulo de 24px, borde de 1px, fondo blanco, texto semibold de 12.5px en la tinta del estado (neutro, éxito, aviso, faltante, sobrante).
-- **Contador de área:** cuadro rojo lleno con cifra blanca en negrita junto al nombre de la pestaña, solo cuando hay diferencias.
+- **Contador de área:** cuadro verde suave con regla y cifra en tinta de formulario, junto al nombre de la pestaña, solo cuando hay diferencias. Es neutro a propósito: cuenta faltantes y sobrantes, y el rojo solo significa faltante. Lo pendiente (diferencias sin explicar) va en ámbar en la barra de la hoja.
 
 ### Cards / Containers (Hoja)
 - **Corner Style:** recta.
@@ -272,7 +272,9 @@ Impresos y firmes: rectángulos de 36px con borde de 1px, texto semibold de 14px
 - **Sello de estado:** «Nueva» (el día no tiene hoja guardada), «Sin guardar» (en ámbar, hay cambios) o «Guardada», con «a las hh:mm» debajo tras guardar en la visita.
 - **Celda calculada:** fondo verde velado, cifra en negro; la leyenda "Calculado automáticamente" con su muestra cuadrada explica el código.
 - **Diferencia:** rojo 700 si falta, azul 700 si sobra, verde gris si es cero.
-- **Sello de estado:** recuadro de 2px en currentColor con texto en mayúsculas estrechas: "SIN CAMBIOS" en verde, "SIN GUARDAR" en ámbar.
+- **Sello de estado:** recuadro de 2px en currentColor con texto en mayúsculas estrechas (ver los estados Nueva / Sin guardar / Guardada). Mientras se abre la hoja dice «Abriendo…» sin recuadro.
+- **Avisos flotantes:** abajo a la derecha, para no tapar el cajetín ni el sello.
+- **Casillas marcadas:** rojo (cifra rechazada, hasta escribir una válida) y ámbar con fondo suave (inicio que no coincide con el cierre del día anterior).
 
 ### Avisos
 Franja con borde de 1px, icono de 18px a la izquierda y texto negro: error (rojo sobre rojo suave), aviso (ámbar sobre ámbar suave), éxito (verde sobre verde velado), información (regla sobre blanco).

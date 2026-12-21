@@ -58,6 +58,16 @@ const ReporteIPV = (reporteData) => {
     doc.setFontSize(18);
     doc.setTextColor(...TEXTO);
     doc.text('Reporte de Inventario Diario', MARGIN_X, y);
+    // Cifras que aún no se guardaron: el documento lo dice en cada página.
+    if (reporteData.borrador) {
+        doc.setFontSize(12);
+        doc.setTextColor(...NEGATIVO);
+        doc.text('BORRADOR', pageWidth - MARGIN_X, y, { align: 'right' });
+        doc.setFont(undefined, 'normal');
+        doc.setFontSize(8.5);
+        doc.text('cifras sin guardar', pageWidth - MARGIN_X, y + 5, { align: 'right' });
+        doc.setFont(undefined, 'bold');
+    }
     y += 7;
 
     doc.setFont(undefined, 'normal');
@@ -184,11 +194,12 @@ const ReporteIPV = (reporteData) => {
         doc.setFont(undefined, 'normal');
         doc.setFontSize(8);
         doc.setTextColor(...NEUTRO);
-        doc.text(`Control IPV · generado el ${generadoEl}`, MARGIN_X, pageHeight - 9);
+        const marca = reporteData.borrador ? 'BORRADOR (cifras sin guardar) · ' : '';
+        doc.text(`Control IPV · ${marca}generado el ${generadoEl}`, MARGIN_X, pageHeight - 9);
         doc.text(`Página ${i} de ${totalPaginas}`, pageWidth - MARGIN_X, pageHeight - 9, { align: 'right' });
     }
 
-    doc.save(`reporte_ipv_${reporteData.fecha}.pdf`);
+    doc.save(`reporte_ipv_${reporteData.fecha}${reporteData.borrador ? '_borrador' : ''}.pdf`);
 };
 
 export default ReporteIPV;

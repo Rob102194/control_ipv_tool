@@ -67,7 +67,19 @@ export function evaluarExpresion(expr) {
 // decimales) o { error } con el motivo, para no guardar nunca una cifra
 // distinta de la escrita sin avisar. Vacío cuenta como 0.
 export function leerCantidad(texto) {
-    const t = String(texto ?? '').trim().replace(/,/g, '.');
+    const crudo = String(texto ?? '').trim();
+    // «1.000» o «2.500»: en español el punto separa los miles, pero aquí
+    // también vale como decimal. No se adivina: se pide escribirlo sin duda.
+    if (/^\d{1,3}(\.\d{3})+$/.test(crudo)) {
+        const miles = crudo.replace(/\./g, '');
+        const partes = crudo.split('.');
+        return {
+            error: partes.length === 2
+                ? `es ambiguo: escribe ${miles} o ${paraEditar(Number(crudo))}`
+                : `lleva puntos de miles: escríbelo sin puntos (${miles})`,
+        };
+    }
+    const t = crudo.replace(/,/g, '.');
     if (t === '') return { valor: 0 };
     let n;
     try {

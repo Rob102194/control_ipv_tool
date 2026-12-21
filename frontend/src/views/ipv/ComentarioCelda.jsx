@@ -7,7 +7,10 @@ import CommentModal from './CommentModal';
 // cuando ya hay comentario. `enTab` lo deja en el orden de Tab: en las
 // casillas editables va fuera (se abre con Alt+C desde la casilla); en la
 // diferencia, que no tiene casilla, es el único modo de llegar con teclado.
-function ComentarioCelda({ comment, label, onChange, abierto, onAbrir, onCerrar, focoAlCerrar, enTab = false, titulo }) {
+// En la hoja, el botón vacío solo se ve en el renglón señalado o con foco
+// (index.css, .btn-comentario): con más de cien renglones, seis iconos por
+// renglón tapaban las cifras. `enTab` lo deja siempre visible.
+function ComentarioCelda({ comment, label, onChange, abierto, onAbrir, onCerrar, focoAlCerrar, enTab = false, titulo, ...resto }) {
     const atajo = enTab ? '' : ' (Alt+C)';
     // Sin casilla a la que volver, el foco vuelve al propio botón.
     const botonRef = useRef(null);
@@ -17,8 +20,10 @@ function ComentarioCelda({ comment, label, onChange, abierto, onAbrir, onCerrar,
                 ref={botonRef}
                 type="button"
                 tabIndex={enTab ? 0 : -1}
+                {...resto}
                 className={cn(
-                    'inline-flex size-6 shrink-0 items-center justify-center',
+                    'btn-comentario inline-flex size-6 shrink-0 items-center justify-center',
+                    (comment || enTab) && 'visible-siempre',
                     comment
                         ? 'bg-form text-white hover:bg-form-hover'
                         : 'text-form-media hover:bg-form-suave hover:text-form'

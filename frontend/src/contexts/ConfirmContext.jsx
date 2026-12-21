@@ -49,9 +49,15 @@ export function ConfirmProvider({ children }) {
                             <AlertDialogTitle className="text-[15px] leading-snug font-semibold text-pretty">
                                 {visible?.mensaje}
                             </AlertDialogTitle>
-                            <AlertDialogDescription className="sr-only">
-                                Confirma o cancela esta acción.
-                            </AlertDialogDescription>
+                            {visible?.detalle ? (
+                                <AlertDialogDescription className="mt-1.5 text-[14px] text-tinta-2 text-pretty">
+                                    {visible.detalle}
+                                </AlertDialogDescription>
+                            ) : (
+                                <AlertDialogDescription className="sr-only">
+                                    Confirma o cancela esta acción.
+                                </AlertDialogDescription>
+                            )}
                         </div>
                     </div>
                     <AlertDialogFooter className="border-t border-regla bg-papel px-6 py-3">
@@ -71,7 +77,8 @@ export function ConfirmProvider({ children }) {
     );
 }
 
-// Devuelve confirmar(mensaje, { confirmLabel?, danger? }) -> Promise<boolean>.
+// Devuelve confirmar(mensaje, { confirmLabel?, danger?, detalle? }) -> Promise<boolean>.
+// Con `detalle`, `mensaje` es el título (una pregunta corta) y `detalle` el texto.
 export function useConfirm() {
     return useContext(ConfirmContext);
 }

@@ -3,7 +3,7 @@ import { FileDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Marca, Modal } from '@/components/app';
+import { Aviso, BotonAccion, Marca, Modal } from '@/components/app';
 
 const TIPOS_RESUMEN = [
     { clave: 'faltantes', etiqueta: 'Faltante', badge: 'faltante' },
@@ -15,7 +15,11 @@ const TIPOS_RESUMEN = [
 // (faltantes/sobrantes/mermas) y las notas generadas automáticamente, y deja
 // destildar las que no sean relevantes (p. ej. una diferencia de 15 g, o una
 // nota de "cierre anterior" que no interesa) antes de generar el PDF final.
-function ReportePreviewModal({ show, onHide, reporteData, onExportar }) {
+//
+// Si la hoja tiene cambios sin guardar lo dice y ofrece guardar antes: un PDF
+// de cifras sin guardar sale marcado como BORRADOR. `sinExplicar` es cuántas
+// diferencias no tienen comentario (no tendrán nota en el informe).
+function ReportePreviewModal({ show, onHide, reporteData, onExportar, sinGuardar = false, guardando = false, sinExplicar = 0 }) {
     const [excluidos, setExcluidos] = useState(() => new Set());
 
     // Cada vez que se abre con datos nuevos, todo arranca incluido.
@@ -80,7 +84,8 @@ function ReportePreviewModal({ show, onHide, reporteData, onExportar }) {
         }
     };
 
-    const handleExportar = () => {
+    // modo: 'normal' | 'guardar' (guardar la hoja y luego exportar) | 'borrador'
+    const handleExportar = (modo = 'normal') => {
         if (!reporteData) return;
         // Reconstruye resumen/notas aplicando las exclusiones; las tablas por
         // área (los números reales) se exportan siempre completas, tal cual.
@@ -100,7 +105,7 @@ function ReportePreviewModal({ show, onHide, reporteData, onExportar }) {
                 (_, idx) => !excluidos.has(`nota|${areaNombre}|${idx}`)
             );
         }
-        onExportar({ ...reporteData, resumen: resumenFiltrado, notas: notasFiltradas });
+        onExportar({ ...reporteData, resumen: resumenFiltrado, notas: notasFiltradas }, modo);
     };
 
     const renderGrupo = (titulo, filas) => {
@@ -149,11 +154,40 @@ function ReportePreviewModal({ show, onHide, reporteData, onExportar }) {
                             {totalExcluidas} de {totalFilas} excluidas
                         </span>
                     )}
-                    <Button variant="secondary" onClick={onHide}>Cancelar</Button>
-                    <Button onClick={handleExportar}><FileDown /> Generar PDF</Button>
+                    <Button variant="secondary" onClick={onHide} disabled={guardando}>Cancelar</Button>
+                    {sinGuardar ? (
+                        <>
+                            <Button variant="outline" onClick={() => handleExportar('borrador')} disabled={guardando}>
+                                Generar borrador
+                            </Button>
+                            <BotonAccion
+                                ocupado={guardando}
+                                textoOcupado="Guardando…"
+                                icono={<FileDown />}
+                                onClick={() => handleExportar('guardar')}
+                            >
+                                Guardar y generar PDF
+                            </BotonAccion>
+                        </>
+                    ) : (
+                        <Button onClick={() => handleExportar()}><FileDown /> Generar PDF</Button>
+                    )}
                 </>
             )}
         >
+            {sinGuardar && (
+                <Aviso tipo="aviso" className="mb-4">
+                    La hoja tiene cambios sin guardar. «Guardar y generar PDF» la guarda primero; un borrador
+                    sale con estas cifras marcado como BORRADOR.
+                </Aviso>
+            )}
+            {sinExplicar > 0 && (
+                <p className="mb-4 text-[14px] text-tinta-2">
+                    {sinExplicar === 1
+                        ? '1 diferencia no tiene explicación: no tendrá nota en el informe.'
+                        : `${sinExplicar} diferencias no tienen explicación: no tendrán nota en el informe.`}
+                </p>
+            )}
             {totalFilas === 0 ? (
                 <p className="text-tinta-2">
                     No hay diferencias, mermas ni notas que revisar: el informe solo tendrá las tablas con los

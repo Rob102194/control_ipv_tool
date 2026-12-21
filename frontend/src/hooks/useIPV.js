@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import ipvApi from '../api/ipvApi';
 import { obtenerProductos } from '../api/productoApi';
 import { formatDateLocal } from '../utils/date';
@@ -40,7 +40,7 @@ const mensajeError = (err, accion, siguiente) => {
     return `No se pudo ${accion}: ${motivo}. ${siguiente}`;
 };
 
-const mismoConsumo = (a, b) => Math.abs(Number(a || 0) - Number(b || 0)) <= 0.0005;
+const mismaCifra = (a, b) => Math.abs(Number(a || 0) - Number(b || 0)) <= 0.0005;
 
 export const useIPV = () => {
     const showToast = useToast();
@@ -111,20 +111,39 @@ export const useIPV = () => {
     const pendientesRef = useRef(new Set());
     const temporizadorRef = useRef(null);
 
+    // Recálculo en curso, para poder esperarlo (ver esperarRecalculo).
+    const enCursoRef = useRef(null);
+
     const recalcularPendientes = useCallback(async () => {
         temporizadorRef.current = null;
         const claves = pendientesRef.current;
         pendientesRef.current = new Set();
         const filas = Object.values(inventarioRef.current).flat().filter(it => claves.has(clave(it)));
         if (filas.length === 0) return;
-        try {
-            const { data } = await ipvApi.calcular(filas.map(filaParaApi));
-            aplicarCalculados(data);
-        } catch (err) {
-            console.error(err);
-            setError(mensajeError(err, 'recalcular las diferencias', 'Vuelve a escribir la última cifra o recarga la hoja.'));
-        }
+        const peticion = (async () => {
+            try {
+                const { data } = await ipvApi.calcular(filas.map(filaParaApi));
+                aplicarCalculados(data);
+            } catch (err) {
+                console.error(err);
+                setError(mensajeError(err, 'recalcular las diferencias', 'Vuelve a escribir la última cifra o recarga la hoja.'));
+            }
+        })();
+        enCursoRef.current = peticion;
+        await peticion;
+        if (enCursoRef.current === peticion) enCursoRef.current = null;
     }, [aplicarCalculados]);
+
+    // Espera a que las columnas (7) y (8) estén al día: lanza ya el recálculo
+    // que esperaba su pausa y aguarda el que esté en curso. Para el reporte,
+    // que no debe salir con la diferencia de antes de la última cifra.
+    const esperarRecalculo = useCallback(async () => {
+        if (temporizadorRef.current) {
+            clearTimeout(temporizadorRef.current);
+            await recalcularPendientes();
+        }
+        while (enCursoRef.current) await enCursoRef.current;
+    }, [recalcularPendientes]);
 
     const programarRecalculo = useCallback((claves) => {
         claves.forEach(c => pendientesRef.current.add(c));
@@ -195,7 +214,7 @@ export const useIPV = () => {
             for (const areaNombre in prev) {
                 nuevo[areaNombre] = prev[areaNombre].map(item => {
                     const k = `${item.producto_id}|${item.area_id}`;
-                    if (!(k in consumos) || mismoConsumo(item.consumo, consumos[k])) return item;
+                    if (!(k in consumos) || mismaCifra(item.consumo, consumos[k])) return item;
                     cambiados.push(clave(item));
                     return { ...item, consumo: consumos[k] };
                 });
@@ -208,7 +227,7 @@ export const useIPV = () => {
     const consumoDistinto = (inv, consumos) => Object.entries(consumos).some(([k, v]) => {
         const [productoId, areaId] = k.split('|');
         return Object.values(inv).some(area => area.some(item =>
-            item.producto_id === productoId && item.area_id === areaId && !mismoConsumo(item.consumo, v)
+            item.producto_id === productoId && item.area_id === areaId && !mismaCifra(item.consumo, v)
         ));
     });
 
@@ -259,26 +278,64 @@ export const useIPV = () => {
         }
     }, [fecha, showToast, aplicarConsumo]);
 
-    const handleLimpiarDatos = useCallback(() => {
+    // Pone a cero lo que se escribe a mano (y borra los comentarios) de un área,
+    // o de toda la hoja si no se indica. El consumo se conserva: sale de las
+    // ventas, no de lo que se cuenta. Las columnas (7) y (8) se recalculan.
+    const handleLimpiarDatos = useCallback((soloArea) => {
+        const tocados = [];
         actualizar(prevInventario => {
             const inventarioLimpio = { ...prevInventario };
             for (const areaNombre in inventarioLimpio) {
-                inventarioLimpio[areaNombre] = inventarioLimpio[areaNombre].map(item => ({
-                    ...item,
-                    inicio: 0,
-                    entradas: 0,
-                    consumo: 0,
-                    merma: 0,
-                    otras_salidas: 0,
-                    final_fisico: 0,
-                    final_teorico: 0,
-                    diferencia: 0,
-                    comentarios: {}
-                }));
+                if (soloArea && areaNombre !== soloArea) continue;
+                inventarioLimpio[areaNombre] = inventarioLimpio[areaNombre].map(item => {
+                    tocados.push(clave(item));
+                    return {
+                        ...item,
+                        inicio: 0,
+                        entradas: 0,
+                        merma: 0,
+                        otras_salidas: 0,
+                        final_fisico: 0,
+                        comentarios: {}
+                    };
+                });
             }
             return inventarioLimpio;
         });
-    }, []);
+        if (tocados.length) programarRecalculo(tocados);
+    }, [actualizar, programarRecalculo]);
+
+    // Cierre (final físico) del día anterior por área y producto, solo si ese
+    // día tiene hoja guardada: sirve para avisar de un inicio que no cuadra.
+    const cierresAnteriores = useMemo(() => {
+        if (!diaAnteriorConRegistro || !inventarioAnterior) return {};
+        const r = {};
+        for (const areaNombre in inventarioAnterior) {
+            r[areaNombre] = Object.fromEntries(
+                inventarioAnterior[areaNombre].map(it => [it.producto_id, Number(it.final_fisico) || 0])
+            );
+        }
+        return r;
+    }, [diaAnteriorConRegistro, inventarioAnterior]);
+
+    // Pone como inicio el cierre del día anterior en los productos del área
+    // que no cuadran. Devuelve cuántos cambió.
+    const usarCierresAnteriores = useCallback((areaNombre) => {
+        const cierres = cierresAnteriores[areaNombre];
+        if (!cierres) return 0;
+        const tocados = [];
+        actualizar(prev => ({
+            ...prev,
+            [areaNombre]: prev[areaNombre].map(item => {
+                const c = cierres[item.producto_id];
+                if (c === undefined || mismaCifra(item.inicio, c)) return item;
+                tocados.push(clave(item));
+                return { ...item, inicio: c };
+            }),
+        }));
+        if (tocados.length) programarRecalculo(tocados);
+        return tocados.length;
+    }, [cierresAnteriores, actualizar, programarRecalculo]);
 
     // Vuelve a poner una copia anterior de la hoja (deshacer "Limpiar datos").
     const restaurarInventario = useCallback((copia) => {
@@ -337,7 +394,10 @@ export const useIPV = () => {
         });
     }, []);
 
+    // Lee la copia al día de la hoja (no el estado de este render): se llama
+    // justo después de esperarRecalculo.
     const buildReportData = useCallback(() => {
+        const inventario = inventarioRef.current;
         const reporte = { fecha, areas: {}, resumen: {}, notas: {} };
         const productosMap = new Map(productos.map(p => [p.id, p]));
 
@@ -389,7 +449,7 @@ export const useIPV = () => {
             });
         }
         return reporte;
-    }, [inventario, inventarioAnterior, diaAnteriorConRegistro, productos, fecha]);
+    }, [inventarioAnterior, diaAnteriorConRegistro, productos, fecha]);
 
     return {
         fecha,
@@ -405,10 +465,13 @@ export const useIPV = () => {
         handleCalcularConsumo,
         handleLimpiarDatos,
         restaurarInventario,
+        cierresAnteriores,
+        usarCierresAnteriores,
         handleGuardar,
         handleItemChange,
         handleCommentChange,
         buildReportData,
+        esperarRecalculo,
         productos
     };
 };

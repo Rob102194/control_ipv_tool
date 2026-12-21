@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useMemo, useRef, useCallback } from 'react';
 import { useParams, useSearchParams, useNavigate, Link } from 'react-router-dom';
-import { Check, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Ellipsis, FileDown, ListFilter } from 'lucide-react';
+import { Check, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Ellipsis, FileDown, ListFilter, MessageSquareWarning, Search } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import {
@@ -14,7 +14,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Aviso, BotonAccion, Cargando, Spinner } from '@/components/app';
 import configuracionApi from '../../api/configuracionApi';
 import { useIPV } from '../../hooks/useIPV';
-import AreaIPVTab, { COLUMNAS, COLUMNA_DIFERENCIA } from './AreaIPVTab';
+import AreaIPVTab, { COLUMNAS, COLUMNA_DIFERENCIA, sinExplicar } from './AreaIPVTab';
 import ReporteIPV from './ReporteIPV';
 import ReportePreviewModal from './ReportePreviewModal';
 import { formatDateEs, formatDateLocal } from '../../utils/date';
@@ -36,10 +36,17 @@ const diaRelativo = (iso, delta) => {
 
 const tieneDiferencia = (item) => Math.abs(Number(item.diferencia || 0)) > 0.0005;
 
+// Para buscar sin importar tildes ni mayúsculas: «Tónica» = «tonica».
+const normalizar = (t) => String(t || '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+
+const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+
 // Pestañas de área con el patrón de teclado de una lista de pestañas:
 // ←/→ (y Inicio/Fin) cambian de área; solo la activa está en el orden de Tab.
-// Si no caben todas (teléfono), un degradado con flecha avisa de que hay más.
-function PestanasArea({ areas, activa, diferencias, onSeleccionar }) {
+// Si no caben todas (teléfono), un botón con flecha al borde avisa de que hay
+// más y desplaza la fila. El contador es neutro: cuenta diferencias, que
+// pueden ser faltantes (rojo) o sobrantes (azul).
+function PestanasArea({ areas, activa, diferencias, sinExplicarPorArea, onSeleccionar }) {
     const listaRef = useRef(null);
     const [hayMas, setHayMas] = useState(false);
 
@@ -78,6 +85,7 @@ function PestanasArea({ areas, activa, diferencias, onSeleccionar }) {
                 {areas.map((areaNombre, i) => {
                     const sel = areaNombre === activa;
                     const n = diferencias[areaNombre];
+                    const se = sinExplicarPorArea[areaNombre] || 0;
                     return (
                         <button
                             key={areaNombre}
@@ -99,11 +107,14 @@ function PestanasArea({ areas, activa, diferencias, onSeleccionar }) {
                             {areaNombre}
                             {n > 0 && (
                                 <span
-                                    className="min-w-5 bg-faltante px-1 text-center text-[12px] leading-5 font-bold text-white"
-                                    title={`${n} ${n === 1 ? 'ingrediente' : 'ingredientes'} con diferencia`}
+                                    className="min-w-5 border border-form/40 bg-form-suave px-1 text-center text-[12px] leading-[18px] font-bold text-form"
+                                    title={`${plural(n, 'ingrediente', 'ingredientes')} con diferencia`
+                                        + (se ? `, ${se} sin explicar` : ', todas explicadas')}
                                 >
                                     {n}
-                                    <span className="sr-only"> con diferencia</span>
+                                    <span className="sr-only">
+                                        {' '}con diferencia{se ? `, ${se} sin explicar` : ''}
+                                    </span>
                                 </span>
                             )}
                         </button>
@@ -111,16 +122,21 @@ function PestanasArea({ areas, activa, diferencias, onSeleccionar }) {
                 })}
             </div>
             {hayMas && (
-                <div
-                    className="pointer-events-none absolute inset-y-0 right-0 flex w-12 items-center justify-end bg-gradient-to-l from-hoja via-hoja/90 to-transparent"
+                <button
+                    type="button"
+                    tabIndex={-1}
                     aria-hidden="true"
+                    onClick={() => listaRef.current?.scrollBy({ left: 160, behavior: 'smooth' })}
+                    className="absolute inset-y-0 right-0 flex w-8 items-center justify-center border-l border-regla bg-hoja text-form"
                 >
-                    <ChevronRight className="size-4 text-form" />
-                </div>
+                    <ChevronRight className="size-4" />
+                </button>
             )}
         </div>
     );
 }
+
+const TECLA_MOD = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl';
 
 // Ayuda breve de la hoja: qué es cada columna y cómo se escribe.
 function AyudaHoja() {
@@ -131,7 +147,7 @@ function AyudaHoja() {
                     <CircleHelp /> <span className="hidden md:inline">Cómo se rellena</span>
                 </Button>
             </PopoverTrigger>
-            <PopoverContent align="end" className="w-[340px] p-0">
+            <PopoverContent align="end" side="bottom" className="max-h-[min(560px,calc(100dvh-140px))] w-[340px] overflow-y-auto p-0">
                 <div className="border-b border-regla px-4 py-3">
                     <p className="font-bold">Cómo se rellena la hoja</p>
                     <p className="mt-0.5 text-[13px] text-tinta-2">
@@ -147,9 +163,18 @@ function AyudaHoja() {
                     ))}
                 </dl>
                 <ul className="space-y-1 border-t border-regla px-4 py-3 text-[13px] text-tinta-2">
+                    <li>
+                        Si hay diferencia, explícala con el botón de comentario de la columna (8) o de la casilla
+                        que la causó: aparece en las notas del reporte.
+                    </li>
+                    <li>Un inicio en ámbar no coincide con el cierre del día anterior.</li>
+                </ul>
+                <ul className="space-y-1 border-t border-regla px-4 py-3 text-[13px] text-tinta-2">
                     <li>Puedes escribir con coma o punto (30,5) y operaciones (12+6).</li>
                     <li><kbd className="font-sans font-semibold text-tinta">Enter</kbd> o <kbd className="font-sans font-semibold text-tinta">↓</kbd> baja al renglón siguiente; <kbd className="font-sans font-semibold text-tinta">↑</kbd> sube; <kbd className="font-sans font-semibold text-tinta">Esc</kbd> deshace lo escrito.</li>
                     <li><kbd className="font-sans font-semibold text-tinta">Alt+C</kbd> añade un comentario a la casilla.</li>
+                    <li><kbd className="font-sans font-semibold text-tinta">Alt+D</kbd> va a la siguiente diferencia sin explicar.</li>
+                    <li><kbd className="font-sans font-semibold text-tinta">{TECLA_MOD}+F</kbd> busca un producto; <kbd className="font-sans font-semibold text-tinta">{TECLA_MOD}+S</kbd> guarda la hoja.</li>
                     <li>Nada se guarda hasta pulsar «Guardar hoja».</li>
                 </ul>
             </PopoverContent>
@@ -180,10 +205,13 @@ function RegistroIPV() {
         handleCalcularConsumo,
         handleLimpiarDatos,
         restaurarInventario,
+        cierresAnteriores,
+        usarCierresAnteriores,
         handleGuardar,
         handleItemChange,
         handleCommentChange,
         buildReportData,
+        esperarRecalculo,
         productos,
     } = useIPV();
 
@@ -219,6 +247,14 @@ function RegistroIPV() {
     // Es una foto fija: si se corrige una cifra, el renglón no desaparece
     // mientras se está escribiendo en él.
     const [filtro, setFiltro] = useState(null);
+    // Texto de «Buscar producto» (filtra los renglones del área).
+    const [busqueda, setBusqueda] = useState('');
+    const buscarRef = useRef(null);
+    // Mientras se abre la hoja del día: el sello no puede decir aún si está
+    // guardada o es nueva.
+    const [abriendo, setAbriendo] = useState(true);
+    // Áreas en las que se cerró el aviso de inicios que no cuadran.
+    const [inicioRevisado, setInicioRevisado] = useState(() => new Set());
 
     useEffect(() => {
         if (!fecha) return undefined;
@@ -228,8 +264,12 @@ function RegistroIPV() {
         setVentasCambiadas(false);
         setCopiaLimpieza(null);
         setFiltro(null);
+        setBusqueda('');
+        setInicioRevisado(new Set());
+        setAbriendo(true);
         abrirHoja(fecha).then((consumo) => {
             if (!vigente) return;
+            setAbriendo(false);
             // Día sin hoja guardada: el consumo ya salió de las ventas, y eso
             // es un cambio que hay que guardar.
             if (consumo === 'aplicado') setDirty(true);
@@ -266,10 +306,14 @@ function RegistroIPV() {
         navigate(`/ipv/registro/${diaRelativo(fecha, delta)}${area}`);
     };
 
-    const onItemChange = (...args) => {
-        handleItemChange(...args);
+    const onMarcarCambio = () => {
         setDirty(true);
         setCopiaLimpieza(null);
+    };
+
+    const onItemChange = (...args) => {
+        handleItemChange(...args);
+        onMarcarCambio();
     };
 
     const onCommentChange = (...args) => {
@@ -277,13 +321,17 @@ function RegistroIPV() {
         setDirty(true);
     };
 
+    // Devuelve true si se guardó.
     const onGuardar = async () => {
         const cuando = await handleGuardar();
-        if (!cuando) return;
+        if (!cuando) return false;
         setDirty(false);
         setGuardadaA(cuando);
         setCopiaLimpieza(null);
-        showToast(`Hoja guardada a las ${horaCorta(cuando)}.`);
+        const n = totalSinExplicarRef.current;
+        showToast(`Hoja guardada a las ${horaCorta(cuando)}.`
+            + (n ? ` ${n === 1 ? 'Queda 1 diferencia' : `Quedan ${n} diferencias`} sin explicar.` : ''));
+        return true;
     };
 
     const onCalcularConsumo = async () => {
@@ -293,20 +341,25 @@ function RegistroIPV() {
         }
     };
 
-    const onLimpiar = async () => {
-        const filas = Object.values(inventario).flat();
+    // Poner a cero lo escrito a mano de un área (soloArea) o de toda la hoja.
+    // El consumo no se toca: sale de las ventas.
+    const onLimpiar = async (soloArea) => {
+        const filas = soloArea ? inventario[soloArea] : Object.values(inventario).flat();
         const comentarios = filas.reduce(
             (n, item) => n + Object.values(item.comentarios || {}).filter(t => t && t.trim()).length, 0
         );
-        const nAreas = areas.length;
-        const mensaje =
-            `Se pondrán a cero todas las cifras (inicio, entradas, consumo, merma, otras salidas y final físico) `
-            + `de ${filas.length} productos en ${nAreas === 1 ? 'el área' : `las ${nAreas} áreas`}`
-            + (comentarios ? ` y se borrarán ${comentarios === 1 ? '1 comentario' : `${comentarios} comentarios`}` : '')
-            + '. No se guarda hasta que pulses «Guardar hoja», y podrás deshacerlo.';
-        if (await confirmar(mensaje, { confirmLabel: 'Limpiar datos' })) {
-            setCopiaLimpieza({ inventario, dirty });
-            handleLimpiarDatos();
+        const donde = soloArea
+            ? `el área ${soloArea}`
+            : areas.length === 1 ? 'la hoja' : `toda la hoja (${areas.length} áreas)`;
+        const detalle =
+            `Inicio, entradas, merma, otras salidas y final físico quedarán en cero en `
+            + `${plural(filas.length, 'producto', 'productos')}`
+            + (comentarios ? `, y se borrarán ${plural(comentarios, 'comentario', 'comentarios')}` : '')
+            + '. El consumo se mantiene porque sale de las ventas. '
+            + 'No se guarda hasta que pulses «Guardar hoja», y podrás deshacerlo.';
+        if (await confirmar(`¿Poner a cero ${donde}?`, { detalle, confirmLabel: 'Poner a cero' })) {
+            setCopiaLimpieza({ inventario, dirty, donde });
+            handleLimpiarDatos(soloArea);
             setDirty(true);
             setFiltro(null);
         }
@@ -321,13 +374,17 @@ function RegistroIPV() {
     const [showPreview, setShowPreview] = useState(false);
     const [reportePreviewData, setReportePreviewData] = useState(null);
 
-    const onGenerarReporte = () => {
+    const onGenerarReporte = async () => {
+        await esperarRecalculo();
         setReportePreviewData(buildReportData());
         setShowPreview(true);
     };
 
-    const onConfirmarExportar = (reporteDataFiltrado) => {
-        ReporteIPV(reporteDataFiltrado);
+    // modo 'guardar': guarda la hoja y, si se guardó, genera el PDF.
+    // modo 'borrador': cifras sin guardar, el PDF lo dice.
+    const onConfirmarExportar = async (reporteDataFiltrado, modo) => {
+        if (modo === 'guardar' && !(await onGuardar())) return;
+        ReporteIPV({ ...reporteDataFiltrado, borrador: modo === 'borrador' });
         setShowPreview(false);
     };
 
@@ -337,22 +394,106 @@ function RegistroIPV() {
         return r;
     }, [areas, inventario]);
 
+    const sinExplicarPorArea = useMemo(() => {
+        const r = {};
+        for (const nombre of areas) r[nombre] = inventario[nombre].filter(sinExplicar).length;
+        return r;
+    }, [areas, inventario]);
+    const totalSinExplicar = Object.values(sinExplicarPorArea).reduce((a, b) => a + b, 0);
+    // Para el aviso al guardar, que se lee después de esperar al servidor.
+    const totalSinExplicarRef = useRef(0);
+    totalSinExplicarRef.current = totalSinExplicar;
+
+    // Inicios del área que no coinciden con el cierre del día anterior.
+    const cierresArea = cierresAnteriores[activeArea];
+    const iniciosQueNoCuadran = useMemo(() => {
+        if (!cierresArea) return 0;
+        return (inventario[activeArea] || []).filter(it => {
+            const c = cierresArea[it.producto_id];
+            return c !== undefined && Math.abs((Number(it.inicio) || 0) - c) > 0.0005;
+        }).length;
+    }, [inventario, activeArea, cierresArea]);
+    const fechaCierre = fecha ? fechaCorta(diaRelativo(fecha, -1)) : '';
+
+    const onUsarCierres = () => {
+        const n = usarCierresAnteriores(activeArea);
+        if (n) {
+            onMarcarCambio();
+            showToast(`Inicio igual al cierre del ${fechaCierre} en ${plural(n, 'producto', 'productos')}.`);
+        }
+    };
+
     const unidades = useMemo(
         () => Object.fromEntries(productos.map((p) => [p.id, p.unidad_medida])),
         [productos]
     );
 
     const filas = useMemo(() => {
-        const todas = (inventario[activeArea] || []).map((item, i) => ({ item, numero: i + 1 }));
-        return filtro ? todas.filter(f => filtro.has(f.item.producto_id)) : todas;
-    }, [inventario, activeArea, filtro]);
+        let r = (inventario[activeArea] || []).map((item, i) => ({ item, numero: i + 1 }));
+        if (filtro) r = r.filter(f => filtro.has(f.item.producto_id));
+        const q = normalizar(busqueda.trim());
+        if (q) r = r.filter(f => normalizar(f.item.producto_nombre).includes(q));
+        return r;
+    }, [inventario, activeArea, filtro, busqueda]);
 
     const nDiferenciasActiva = diferenciasPorArea[activeArea] || 0;
+    const nSinExplicarActiva = sinExplicarPorArea[activeArea] || 0;
+
+    // Lleva el foco al botón «Explicar la diferencia» del siguiente renglón
+    // sin explicar, después del renglón actual (y vuelve al principio).
+    const irASinExplicar = (reintento = true) => {
+        const panel = document.getElementById('panel-area');
+        const candidatos = panel ? [...panel.querySelectorAll('tbody tr[data-sin-explicar]')] : [];
+        if (candidatos.length === 0) {
+            // Ocultos por la búsqueda o el filtro: se quitan y se vuelve a probar.
+            if (reintento && (busqueda || filtro)) {
+                setBusqueda('');
+                setFiltro(null);
+                requestAnimationFrame(() => irASinExplicar(false));
+            }
+            return;
+        }
+        const actual = document.activeElement?.closest?.('#panel-area tbody tr');
+        const destino = (actual && candidatos.find(tr =>
+            actual.compareDocumentPosition(tr) & Node.DOCUMENT_POSITION_FOLLOWING
+        )) || candidatos[0];
+        destino.scrollIntoView({ block: 'center' });
+        destino.querySelector('[data-explicar]')?.focus();
+    };
+
+    // Atajos de la hoja. No actúan con un diálogo abierto (Ctrl+S guardaría
+    // sin el comentario que se está escribiendo).
+    const atajosRef = useRef(null);
+    atajosRef.current = (e) => {
+        if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+        const mod = e.metaKey || e.ctrlKey;
+        if (mod && !e.altKey && e.code === 'KeyS') {
+            e.preventDefault();
+            if (loading || guardando || areas.length === 0) return;
+            // Confirma la casilla que se está escribiendo antes de guardar.
+            document.activeElement?.blur?.();
+            onGuardar();
+        } else if (mod && !e.altKey && e.code === 'KeyF' && buscarRef.current?.offsetParent) {
+            e.preventDefault();
+            buscarRef.current.focus();
+            buscarRef.current.select();
+        } else if (e.altKey && !mod && e.code === 'KeyD') {
+            e.preventDefault();
+            irASinExplicar();
+        }
+    };
+    useEffect(() => {
+        const h = (e) => atajosRef.current(e);
+        document.addEventListener('keydown', h);
+        return () => document.removeEventListener('keydown', h);
+    }, []);
 
     // Sin guardar (hay cambios) · Guardada a las hh:mm (en esta visita) · Guardada
     // (de antes) · Nueva (el día aún no tiene hoja guardada).
     const sello = dirty
         ? { texto: 'Sin guardar', clase: 'text-aviso' }
+        : abriendo
+            ? { texto: 'Abriendo…', clase: 'text-tinta-2 border-transparent px-0' }
         : guardadaA
             ? { texto: 'Guardada', clase: 'text-form', detalle: `a las ${horaCorta(guardadaA)}` }
             : existeRegistro
@@ -371,7 +512,7 @@ function RegistroIPV() {
                             <span aria-hidden="true"> / </span>Hoja del día
                         </nav>
                         <div className="mt-1 flex items-center gap-1">
-                            <h1 id="titulo-hoja" className="mr-1 text-[21px] leading-tight font-bold sm:text-[24px]">
+                            <h1 id="titulo-hoja" className="mr-1 text-[21px] leading-tight font-bold text-balance sm:text-[24px]">
                                 Hoja del {formatDateEs(fecha)}
                             </h1>
                             <Button
@@ -416,10 +557,22 @@ function RegistroIPV() {
                                         <ChevronDown className="hidden sm:block" />
                                     </Button>
                                 </DropdownMenuTrigger>
-                                <DropdownMenuContent align="start" className="w-64">
+                                <DropdownMenuContent align="start" className="w-72">
                                     <DropdownMenuItem onSelect={onCalcularConsumo}>Recalcular consumo con las ventas</DropdownMenuItem>
+                                    {iniciosQueNoCuadran > 0 && (
+                                        <DropdownMenuItem onSelect={onUsarCierres}>
+                                            Usar el cierre del {fechaCierre} como inicio en {activeArea}
+                                        </DropdownMenuItem>
+                                    )}
                                     <DropdownMenuSeparator />
-                                    <DropdownMenuItem variant="destructive" onSelect={onLimpiar}>Limpiar datos</DropdownMenuItem>
+                                    {areas.length > 1 && activeArea && (
+                                        <DropdownMenuItem variant="destructive" onSelect={() => onLimpiar(activeArea)}>
+                                            Poner a cero el área {activeArea}…
+                                        </DropdownMenuItem>
+                                    )}
+                                    <DropdownMenuItem variant="destructive" onSelect={() => onLimpiar()}>
+                                        {areas.length > 1 ? 'Poner a cero toda la hoja…' : 'Poner a cero la hoja…'}
+                                    </DropdownMenuItem>
                                 </DropdownMenuContent>
                             </DropdownMenu>
                         </div>
@@ -464,20 +617,61 @@ function RegistroIPV() {
                             areas={areas}
                             activa={activeArea}
                             diferencias={diferenciasPorArea}
+                            sinExplicarPorArea={sinExplicarPorArea}
                             onSeleccionar={seleccionarArea}
                         />
-                        <div className="flex shrink-0 items-center gap-1 py-1.5 sm:gap-3">
-                            {loading && (
+                        <div className="flex shrink-0 items-center gap-1 py-1.5 sm:gap-2">
+                            {(abriendo || loading) && (
                                 <span className="flex items-center gap-1.5 text-[12.5px] text-tinta-2">
-                                    <Spinner label="Calculando consumo…" className="text-form" />
-                                    <span className="hidden sm:inline">Calculando consumo…</span>
+                                    <Spinner label={abriendo ? 'Abriendo la hoja…' : 'Calculando consumo…'} className="text-form" />
+                                    <span className="hidden sm:inline">{abriendo ? 'Abriendo la hoja…' : 'Calculando consumo…'}</span>
                                 </span>
+                            )}
+                            <span className="pista-celda text-[12.5px] text-tinta-2">
+                                <kbd className="font-sans font-semibold text-tinta">Alt+C</kbd> comenta la casilla
+                            </span>
+                            <label className="relative hidden sm:block">
+                                <span className="sr-only">Buscar producto en {activeArea}</span>
+                                <Search className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-tinta-2" aria-hidden="true" />
+                                <input
+                                    ref={buscarRef}
+                                    type="search"
+                                    value={busqueda}
+                                    onChange={(e) => setBusqueda(e.target.value)}
+                                    onKeyDown={(e) => {
+                                        if (e.key === 'Escape' && busqueda) {
+                                            e.preventDefault();
+                                            setBusqueda('');
+                                        } else if (e.key === 'Enter') {
+                                            e.preventDefault();
+                                            document.querySelector('#panel-area tbody input[data-campo]')?.focus();
+                                        }
+                                    }}
+                                    placeholder="Buscar producto"
+                                    aria-keyshortcuts={TECLA_MOD === '⌘' ? 'Meta+F' : 'Control+F'}
+                                    className="h-8 w-36 border border-caja bg-hoja pr-2 pl-7 text-[13px] placeholder:text-tinta-2 hover:border-form-media focus:border-form focus:outline-none focus:ring-1 focus:ring-form lg:w-44"
+                                />
+                            </label>
+                            {nSinExplicarActiva > 0 && (
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="text-aviso hover:text-aviso"
+                                    onClick={() => irASinExplicar()}
+                                    aria-keyshortcuts="Alt+D"
+                                    title="Ir a la siguiente diferencia sin explicar (Alt+D)"
+                                >
+                                    <MessageSquareWarning />
+                                    {nSinExplicarActiva}
+                                    <span className="hidden md:inline">sin explicar</span>
+                                    <span className="sr-only md:hidden">sin explicar</span>
+                                </Button>
                             )}
                             {(nDiferenciasActiva > 0 || filtro) && (
                                 <Button
-                                    variant={filtro ? 'default' : 'ghost'}
+                                    variant="ghost"
                                     size="sm"
-                                    className={cn(!filtro && 'text-tinta-2')}
+                                    className={cn(filtro ? 'bg-form-suave font-bold text-form ring-1 ring-form ring-inset' : 'text-tinta-2')}
                                     aria-pressed={!!filtro}
                                     onClick={() => setFiltro(filtro ? null : fotoDiferencias(activeArea))}
                                     title={filtro
@@ -489,9 +683,9 @@ function RegistroIPV() {
                                     <span className="md:hidden">{filtro ? filtro.size : nDiferenciasActiva}</span>
                                 </Button>
                             )}
-                            <p className="hidden items-center gap-2 text-[12.5px] text-tinta-2 xl:flex">
-                                <span className="inline-block size-3.5 border border-regla bg-form-suave" aria-hidden="true" />
-                                Calculado automáticamente
+                            <p className="hidden items-center gap-2 text-[12.5px] text-tinta-2 2xl:flex">
+                                <span className="bg-form-suave px-1.5 leading-5 text-tinta tabular-nums" aria-hidden="true">0,000</span>
+                                Calculado
                             </p>
                             <AyudaHoja />
                         </div>
@@ -513,10 +707,29 @@ function RegistroIPV() {
                     </Aviso>
                 )}
 
+                {iniciosQueNoCuadran > 0 && !inicioRevisado.has(activeArea) && (
+                    <Aviso
+                        tipo="aviso"
+                        className="mx-5 mt-4 mb-0"
+                        onClose={() => setInicioRevisado(prev => new Set(prev).add(activeArea))}
+                    >
+                        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                            <span>
+                                En {activeArea}, {iniciosQueNoCuadran === 1
+                                    ? '1 inicio no coincide'
+                                    : `${iniciosQueNoCuadran} inicios no coinciden`} con el cierre del {fechaCierre} (casillas en ámbar).
+                            </span>
+                            <Button size="sm" variant="outline" onClick={onUsarCierres} disabled={loading}>
+                                Usar el cierre del {fechaCierre}
+                            </Button>
+                        </div>
+                    </Aviso>
+                )}
+
                 {copiaLimpieza && (
                     <Aviso tipo="info" className="mx-5 mt-4 mb-0" onClose={() => setCopiaLimpieza(null)}>
                         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-                            <span>Se limpiaron las cifras de la hoja. Aún no se ha guardado nada.</span>
+                            <span>Se pusieron a cero las cifras de {copiaLimpieza.donde}. Aún no se ha guardado nada.</span>
                             <Button size="sm" variant="outline" onClick={onDeshacerLimpieza}>
                                 Deshacer
                             </Button>
@@ -533,6 +746,14 @@ function RegistroIPV() {
                         aria-labelledby={`pestana-${areas.indexOf(activeArea)}`}
                         className="min-h-[240px] flex-1 scroll-pt-16 overflow-auto"
                     >
+                        {busqueda.trim() && filas.length === 0 && (
+                            <p className="sticky left-0 border-b border-regla bg-form-suave px-5 py-2 text-[13px] text-tinta-2">
+                                Ningún producto {filtro ? 'de los filtrados ' : ''}de {activeArea} contiene «{busqueda.trim()}».{' '}
+                                <button type="button" className="font-semibold text-form underline underline-offset-2" onClick={() => setBusqueda('')}>
+                                    Borrar búsqueda
+                                </button>
+                            </p>
+                        )}
                         {filtro && (
                             <p className="sticky left-0 border-b border-regla bg-form-suave px-5 py-2 text-[13px] text-tinta-2">
                                 {filtro.size === 0
@@ -549,6 +770,8 @@ function RegistroIPV() {
                         <AreaIPVTab
                             filas={filas}
                             unidades={unidades}
+                            cierres={cierresArea}
+                            fechaCierre={fechaCierre}
                             onItemChange={(productoId, field, value) => onItemChange(activeArea, productoId, field, value)}
                             onCommentChange={(productoId, field, comment) => onCommentChange(activeArea, productoId, field, comment)}
                         />
@@ -570,6 +793,9 @@ function RegistroIPV() {
                 onHide={() => setShowPreview(false)}
                 reporteData={reportePreviewData}
                 onExportar={onConfirmarExportar}
+                sinGuardar={dirty}
+                guardando={guardando}
+                sinExplicar={totalSinExplicar}
             />
         </div>
     );
