@@ -51,7 +51,7 @@ export function ToastProvider({ children }) {
                             className={cn('flex items-start gap-3 border-2 bg-hoja px-4 py-3 text-tinta animate-in fade-in-0 slide-in-from-bottom-1 duration-200', clases)}
                         >
                             <Icono className="toast-icono mt-px size-[18px] shrink-0" aria-hidden="true" />
-                            <span className="min-w-0 flex-1">
+                            <span className="min-w-0 flex-1 wrap-anywhere">
                                 {t.message}
                                 {t.accion && (
                                     <button

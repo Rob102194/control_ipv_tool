@@ -1,5 +1,7 @@
-// "1 venta", "3 ventas"
-export const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+import { fmtEntero } from './numero';
+
+// "1 venta", "3 ventas", "1.250 ventas"
+export const plural = (n, uno, varios) => `${fmtEntero(n)} ${n === 1 ? uno : varios}`;
 
 // Para buscar sin importar tildes ni mayúsculas: «Tónica» = «tonica».
 export const normalizar = (t) =>

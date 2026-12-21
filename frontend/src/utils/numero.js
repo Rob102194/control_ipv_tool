@@ -92,6 +92,11 @@ export function leerCantidad(texto) {
     return { valor: Math.round(n * 1000) / 1000 };
 }
 
+// Unidades enteras con punto de miles, también de cuatro cifras: 12500 ->
+// "12.500", 1250 -> "1.250" (el formato es-ES por defecto deja "1250").
+const enteros = new Intl.NumberFormat('es-ES', { useGrouping: 'always' });
+export const fmtEntero = (n) => enteros.format(n);
+
 // 28 -> "28,000"
 export function fmtCantidad(n) {
     return (Number(n) || 0).toFixed(3).replace('.', ',');

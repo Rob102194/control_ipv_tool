@@ -11,6 +11,7 @@ import recetaApi from '../../api/recetaApi';
 import { esFechaISO, formatDateEs, formatDateLocal, formatDiaSemana, sumarDias } from '../../utils/date';
 import { useAvisoAlSalir, useCambiosSinGuardar } from '../../utils/cambiosSinGuardar';
 import { rutaListaVentas } from '../../utils/periodoVentas';
+import { fmtEntero } from '../../utils/numero';
 import { motivoDe, normalizar, plural } from '../../utils/texto';
 import { useToast } from '../../contexts/ToastContext';
 import { useConfirm } from '../../contexts/ConfirmContext';
@@ -130,6 +131,10 @@ const Dia = ({ fecha }) => {
     const cantidadRef = useRef(null);
     const fechaRef = useRef(null);
     const buscarRef = useRef(null);
+    const importadasRef = useRef(null);
+
+    // Al llegar de importar, el foco va al resultado: así también se anuncia.
+    useEffect(() => { importadasRef.current?.focus(); }, []);
 
     useEffect(() => {
         if (location.state?.importadas) navigate(location.pathname, { replace: true, state: null });
@@ -307,6 +312,7 @@ const Dia = ({ fecha }) => {
 
     const todas = visibles.length > 0 && elegidas.length === visibles.length;
     const vacio = ventas?.length === 0;
+    const futuro = fecha > hoy;
     const formulario = (titulo) => (
         <FormVenta
             titulo={titulo}
@@ -323,12 +329,14 @@ const Dia = ({ fecha }) => {
         />
     );
 
+    // Margen al pie: los últimos renglones se pueden subir por encima de los
+    // avisos flotantes, que si no taparían sus botones.
     return (
-        <Pagina>
+        <Pagina className="pb-28">
             <Encabezado
-                titulo={(
-                    <span className="flex flex-wrap items-center gap-x-1">
-                        <span className="mr-2">Ventas del {formatDateEs(fecha)}</span>
+                titulo={`Ventas del ${formatDateEs(fecha)}`}
+                junto={(
+                    <span className="flex items-center gap-1">
                         <Button variant="ghost" size="icon-sm" className="text-form" onClick={() => irA(sumarDias(fecha, -1))} title="Día anterior" aria-label={`Día anterior: ${formatDiaSemana(sumarDias(fecha, -1))}`}>
                             <ChevronLeft />
                         </Button>
@@ -339,9 +347,11 @@ const Dia = ({ fecha }) => {
                 )}
                 migas={<><Link to={rutaListaVentas()} className="hover:text-form hover:underline">Ventas</Link><span aria-hidden="true"> / </span><span className="inline-block first-letter:uppercase">{formatDiaSemana(fecha)}</span></>}
             >
-                <Button asChild variant={vacio ? 'default' : 'secondary'}>
-                    <Link to={`/ventas/importar?fecha=${fecha}`}><Upload /> {vacio ? 'Importar ventas' : 'Importar otro archivo'}</Link>
-                </Button>
+                {!futuro && (
+                    <Button asChild variant={vacio ? 'default' : 'secondary'}>
+                        <Link to={`/ventas/importar?fecha=${fecha}`}><Upload /> {vacio ? 'Importar ventas' : 'Importar otro archivo'}</Link>
+                    </Button>
+                )}
                 {(!vacio || (resumen && resumen.hoja !== 'sin_hoja')) && (
                     <Button asChild variant="outline">
                         <Link to={`/ipv/registro/${fecha}`}><FileText /> Abrir hoja IPV</Link>
@@ -350,11 +360,11 @@ const Dia = ({ fecha }) => {
             </Encabezado>
 
             {importadas && (
-                <Aviso tipo="exito" onClose={() => setImportadas(null)}>
+                <div ref={importadasRef} tabIndex={-1} className="outline-none"><Aviso tipo="exito" onClose={() => setImportadas(null)}>
                     Se importaron <strong>{plural(importadas.ventas, 'venta', 'ventas')} del {formatDateEs(fecha)}</strong>{' '}
                     ({plural(importadas.unidades, 'unidad', 'unidades')}).
                     {importadas.nuevas > 0 && ` Se ${importadas.nuevas === 1 ? 'creó 1 receta nueva' : `crearon ${importadas.nuevas} recetas nuevas`}.`}
-                </Aviso>
+                </Aviso></div>
             )}
             {error && (
                 <Aviso>{error} <Button variant="link" onClick={cargar}>Reintentar</Button></Aviso>
@@ -369,7 +379,7 @@ const Dia = ({ fecha }) => {
                 <Aviso tipo="aviso">
                     <strong>{plural(sinIngredientes.size, 'receta vendida no tiene', 'recetas vendidas no tienen')} ingredientes:</strong>{' '}
                     sus ventas no descuentan nada del inventario.{' '}
-                    <Link to="/recetas?filter=sin_ingredientes" className="font-semibold text-form underline underline-offset-2">Ponerles ingredientes</Link>
+                    <Link to="/recetas?filter=sin_ingredientes" className="font-semibold text-form underline underline-offset-2">{sinIngredientes.size === 1 ? 'Ponerle ingredientes' : 'Ponerles ingredientes'}</Link>
                 </Aviso>
             )}
 
@@ -379,9 +389,15 @@ const Dia = ({ fecha }) => {
             )}
             {vacio && edicion?.id !== NUEVA && (
                 <div className="hoja px-5 py-10 text-center">
-                    <p className="font-semibold">Este día no tiene ventas.</p>
-                    <p className="mt-1 text-tinta-2">Importa su Excel para que la hoja IPV pueda calcular el consumo.</p>
-                    <Button variant="link" data-agregar className="mt-3" onClick={agregar}>Agregar una venta a mano</Button>
+                    {futuro ? (
+                        <p className="font-semibold">Ese día todavía no ha llegado.</p>
+                    ) : (
+                        <>
+                            <p className="font-semibold">Este día no tiene ventas.</p>
+                            <p className="mt-1 text-tinta-2">Importa su Excel para que la hoja IPV pueda calcular el consumo.</p>
+                            <Button variant="link" data-agregar className="mt-3" onClick={agregar}>Agregar una venta a mano</Button>
+                        </>
+                    )}
                 </div>
             )}
             {ventas && !vacio && (
@@ -400,7 +416,7 @@ const Dia = ({ fecha }) => {
                         </div>
                     </div>
                     <div className="hoja">
-                        <table className="tabla tabla-pagina">
+                        <table className="tabla tabla-pagina max-[380px]:[&_:is(td,th)]:px-1">
                             <thead>
                                 <tr>
                                     <th scope="col" className="w-10">
@@ -408,11 +424,11 @@ const Dia = ({ fecha }) => {
                                             aria-label="Seleccionar todas las ventas que se ven"
                                             checked={todas || (elegidas.length > 0 ? 'indeterminate' : false)}
                                             onCheckedChange={(v) => setMarcadas(v === true ? visibles.map((x) => x.id) : [])}
-                                            className="block border-form-media bg-hoja"
+                                            className="relative block border-form-media bg-hoja after:absolute after:-inset-2.5"
                                         />
                                     </th>
                                     <th scope="col">Receta</th>
-                                    <th scope="col" className="num">Cantidad</th>
+                                    <th scope="col" className="num"><span className="max-[380px]:hidden">Cantidad</span><abbr title="Cantidad" className="no-underline min-[380px]:hidden">Cant.</abbr></th>
                                     <th scope="col"><span className="sr-only">Acciones</span></th>
                                 </tr>
                             </thead>
@@ -426,6 +442,8 @@ const Dia = ({ fecha }) => {
                                     </tr>
                                 ) : visibles.map((v) => {
                                     const nombre = v.receta_nombre;
+                                    // La misma receta puede salir dos veces en un día.
+                                    const cual = `${nombre}, ${plural(v.cantidad, 'unidad', 'unidades')}`;
                                     const elegida = marcadas.includes(v.id);
                                     if (edicion?.id === v.id) {
                                         return (
@@ -438,25 +456,25 @@ const Dia = ({ fecha }) => {
                                         <tr key={v.id} className={cn(elegida && '[&>td]:bg-form-suave')}>
                                             <td>
                                                 <Checkbox
-                                                    aria-label={`Seleccionar ${nombre}`}
+                                                    aria-label={`Seleccionar ${cual}`}
                                                     checked={elegida}
                                                     onCheckedChange={() => setMarcadas((p) => (elegida ? p.filter((id) => id !== v.id) : [...p, v.id]))}
                                                     className="relative block border-form-media bg-hoja after:absolute after:-inset-2.5"
                                                 />
                                             </td>
-                                            <td className="font-semibold">
+                                            <td className="font-semibold wrap-anywhere">
                                                 <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-0.5 py-1">
                                                     {nombre}
-                                                    {sinIngredientes.has(nombre) && <Marca tipo="aviso">Sin ingredientes</Marca>}
+                                                    {sinIngredientes.has(nombre) && <Marca tipo="aviso" className="wrap-normal max-[380px]:h-auto max-[380px]:px-1 max-[380px]:whitespace-normal">Sin ingredientes</Marca>}
                                                 </span>
                                             </td>
-                                            <td className="num">{v.cantidad}</td>
+                                            <td className="num">{fmtEntero(v.cantidad)}</td>
                                             <td className="w-[1%] whitespace-nowrap">
                                                 <div className="flex justify-end gap-1">
-                                                    <Button variant="ghost" size="sm" className="max-sm:px-2" data-editar={v.id} aria-label={`Corregir ${nombre}`} onClick={() => editar(v)}>
+                                                    <Button variant="ghost" size="sm" className="max-sm:px-2" data-editar={v.id} aria-label={`Corregir ${cual}`} onClick={() => editar(v)}>
                                                         <Pencil /> <span className="max-sm:hidden">Corregir</span>
                                                     </Button>
-                                                    <Button variant="destructive-outline" size="sm" className="max-sm:px-2" data-eliminar={v.id} aria-label={`Eliminar ${nombre}`} onClick={() => borrar([v])}>
+                                                    <Button variant="destructive-outline" size="sm" className="max-sm:px-2" data-eliminar={v.id} aria-label={`Eliminar ${cual}`} onClick={() => borrar([v])}>
                                                         <Trash2 /> <span className="max-sm:hidden">Eliminar</span>
                                                     </Button>
                                                 </div>

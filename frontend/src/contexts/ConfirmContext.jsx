@@ -57,7 +57,7 @@ export function ConfirmProvider({ children }) {
                         <span className="inline-flex size-9 shrink-0 items-center justify-center border-2 border-aviso text-aviso">
                             <AlertTriangle className="size-[18px]" aria-hidden="true" />
                         </span>
-                        <div className="min-w-0 pt-1.5">
+                        <div className="min-w-0 pt-1.5 wrap-anywhere">
                             <AlertDialogTitle className="text-[15px] leading-snug font-semibold text-pretty">
                                 {visible?.mensaje}
                             </AlertDialogTitle>

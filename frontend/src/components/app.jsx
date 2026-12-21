@@ -34,13 +34,17 @@ export function Pagina({ className, ancho = 'max-w-[1200px]', children }) {
   return <div className={cn('mx-auto w-full px-6 py-6', ancho, className)}>{children}</div>;
 }
 
-// Título de pantalla, descripción y acciones a la derecha.
-export function Encabezado({ titulo, descripcion, migas, children }) {
+// Título de pantalla, descripción y acciones a la derecha. `junto` va al lado del
+// título sin formar parte de él (p. ej. las flechas de día).
+export function Encabezado({ titulo, junto, descripcion, migas, children }) {
   return (
     <div className="mb-5 flex flex-wrap items-end justify-between gap-4 border-b border-form pb-4">
       <div className="min-w-0">
-        {migas && <nav aria-label="Ruta" className="mb-1.5 text-[13px] text-tinta-2">{migas}</nav>}
-        <h1 className="text-[26px] leading-tight font-bold text-balance">{titulo}</h1>
+        {migas && <nav aria-label="Ruta" className="mb-1.5 text-[13px] text-tinta-2 [&_a]:-my-2 [&_a]:inline-block [&_a]:py-2">{migas}</nav>}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <h1 className="text-[26px] leading-tight font-bold text-balance">{titulo}</h1>
+          {junto}
+        </div>
         {descripcion && <p className="mt-1 max-w-[70ch] text-tinta-2">{descripcion}</p>}
       </div>
       {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}

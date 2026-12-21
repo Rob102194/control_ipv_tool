@@ -6,9 +6,10 @@ import { Input } from '@/components/ui/input';
 import { Aviso, BotonAccion, Campo, Encabezado, Pagina, Selector, Subtitulo } from '@/components/app';
 import { descargarEjemploVentas, importVentas, revisarVentas } from '../../api/ventaApi';
 import recetaApi from '../../api/recetaApi';
-import { esFechaISO, formatDateEs, formatDateLocal, formatDiaSemana } from '../../utils/date';
+import { esFechaISO, formatDateLocal, formatDiaSemana } from '../../utils/date';
 import { useAvisoAlSalir, useCambiosSinGuardar } from '../../utils/cambiosSinGuardar';
 import { rutaListaVentas } from '../../utils/periodoVentas';
+import { fmtEntero } from '../../utils/numero';
 import { motivoDe, plural } from '../../utils/texto';
 import { useToast } from '../../contexts/ToastContext';
 
@@ -130,7 +131,9 @@ const ImportarVentas = () => {
             );
             const { data } = await importVentas(file, fecha, siExisten, equivalencias, omitidas.map((n) => n.nombre));
             permitirSalir();
+            // Sin volver atrás a un formulario ya usado.
             navigate(`/ventas/${fecha}`, {
+                replace: true,
                 state: {
                     importadas: {
                         ventas: data.ventas.length,
@@ -194,7 +197,7 @@ const ImportarVentas = () => {
                                 id={id}
                                 ref={archivoRef}
                                 type="file"
-                                accept=".xlsx,.xls"
+                                accept=".xlsx"
                                 aria-invalid={invalid || undefined}
                                 disabled={!!ocupado}
                                 onClick={vaciarArchivo}
@@ -237,7 +240,7 @@ const ImportarVentas = () => {
                             Revisa antes de importar
                         </h2>
                         <p className="mt-1">
-                            <strong>{plural(revision.ventas, 'venta', 'ventas')}</strong> del <strong>{formatDateEs(fecha)}</strong>,{' '}
+                            <strong>{plural(revision.ventas, 'venta', 'ventas')}</strong> del <strong>{formatDiaSemana(fecha)}</strong>,{' '}
                             {plural(revision.unidades, 'unidad', 'unidades')} en total. Compáralo con tu Excel.
                         </p>
                         {revision.igual_a && (
@@ -274,8 +277,8 @@ const ImportarVentas = () => {
                                 )}
                                 <div className="clear-left flex flex-col">
                                     {[
-                                        ['reemplazar', 'Reemplazar', `Borra las ${revision.existentes} de ese día y deja solo las del archivo.`],
-                                        ['agregar', 'Agregar', `Conserva las que hay: el día quedará con ${revision.existentes + aImportar} ventas.`],
+                                        ['reemplazar', 'Reemplazar', `${revision.existentes === 1 ? 'Borra la venta' : `Borra las ${fmtEntero(revision.existentes)} ventas`} de ese día y deja solo lo del archivo.`],
+                                        ['agregar', 'Agregar', `Conserva lo que hay: el día quedará con ${plural(revision.existentes + aImportar, 'venta', 'ventas')}.`],
                                     ].map(([valor, titulo, texto]) => (
                                         <label key={valor} className="flex cursor-pointer items-start gap-3 py-1.5">
                                             <input
@@ -310,7 +313,7 @@ const ImportarVentas = () => {
                     </div>
 
                     {revision.sin_receta.length > 0 && (
-                        <table className="tabla tabla-pagina border-t border-form">
+                        <table className="tabla tabla-pagina border-t border-form sm:[&_:is(td,th):first-child]:pl-6 sm:[&_:is(td,th):last-child]:pr-6">
                             <thead>
                                 <tr>
                                     <th scope="col">Nombre en el Excel</th>
@@ -324,8 +327,8 @@ const ImportarVentas = () => {
                                     const sugeridas = [n.igual, ...n.parecidas].filter(Boolean);
                                     return (
                                         <tr key={n.nombre}>
-                                            <td className="py-1.5 font-semibold">{n.nombre}</td>
-                                            <td className="num max-sm:hidden">{n.unidades}</td>
+                                            <td className="py-1.5 font-semibold wrap-anywhere">{n.nombre}</td>
+                                            <td className="num max-sm:hidden">{fmtEntero(n.unidades)}</td>
                                             <td className="w-[60%] py-1.5 sm:w-[46%]">
                                                 <Selector
                                                     id={`eleccion-${i}`}
@@ -360,14 +363,14 @@ const ImportarVentas = () => {
 
                     <div className="z-[3] flex sm:sticky sm:bottom-0 flex-wrap items-center gap-x-4 gap-y-2 border-t border-form bg-hoja px-5 py-4 sm:px-6">
                         <BotonAccion ocupado={ocupado === 'importar'} icono={<Check />} textoOcupado="Importando…" onClick={importar}>
-                            {siExisten === 'reemplazar' ? 'Reemplazar e importar' : 'Importar'} {plural(aImportar, 'venta', 'ventas')}
+                            {siExisten === 'reemplazar' ? `Borrar ${fmtEntero(revision.existentes)} e importar` : 'Importar'} {plural(aImportar, 'venta', 'ventas')}
                         </BotonAccion>
                         <Button variant="secondary" disabled={!!ocupado} onClick={() => { vaciarArchivo(); archivoRef.current?.focus(); }}>
                             Elegir otro archivo
                         </Button>
                         <p className="text-[13px] text-tinta-2" aria-live="polite">
                             {sinDecidir.length > 0
-                                ? `Falta decidir ${plural(sinDecidir.length, 'nombre', 'nombres')}.`
+                                ? `${sinDecidir.length === 1 ? 'Falta' : 'Faltan'} ${plural(sinDecidir.length, 'nombre', 'nombres')} por decidir.`
                                 : aCrear.length > 0 ? `Se ${aCrear.length === 1 ? 'creará 1 receta' : `crearán ${aCrear.length} recetas`} sin ingredientes.` : ''}
                         </p>
                     </div>

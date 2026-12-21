@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { createBrowserRouter, RouterProvider, Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { Check, ChevronDown, Plus, Settings } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { nombreVisible, useNegocios } from './contexts/NegociosContext';
 import configuracionApi from './api/configuracionApi';
+import { esFechaISO, formatDateEs } from './utils/date';
 import { ErrorRuta, NoEncontrada } from './components/PaginaError';
 
 // Carga diferida de componentes de las vistas
@@ -37,7 +38,20 @@ const ConfiguracionPage = lazy(() => import('./views/configuracion/Configuracion
 const claseNegocio =
   'inline-flex h-8 max-w-[260px] min-w-0 items-center gap-2 border whitespace-nowrap border-white/40 px-2.5 text-[13px] font-semibold text-white hover:border-white hover:bg-white/10 focus-visible:outline-white';
 
+// Título de la pestaña: la pantalla y el negocio, para distinguir varias
+// pestañas y las entradas del historial.
+const tituloDeRuta = (ruta) => {
+  if (ruta === '/ventas/importar') return 'Importar ventas';
+  const dia = ruta.match(/^\/(ventas|ipv\/registro)\/([^/]+)$/);
+  if (dia && esFechaISO(dia[2])) {
+    return `${dia[1] === 'ventas' ? 'Ventas' : 'Hoja'} del ${formatDateEs(dia[2])}`;
+  }
+  if (ruta.startsWith('/configuracion')) return 'Configuración';
+  return SECCIONES.find((s) => s.to !== '/' && ruta.startsWith(s.to))?.texto;
+};
+
 const NegocioBadge = () => {
+  const { pathname } = useLocation();
   const { disponible, activo, negocios, cambiar } = useNegocios();
   const [nombre, setNombre] = useState(null); // null = aún no cargó
 
@@ -58,8 +72,8 @@ const NegocioBadge = () => {
   }, []);
 
   useEffect(() => {
-    document.title = nombre ? `${nombre} · Control IPV` : 'Control IPV';
-  }, [nombre]);
+    document.title = [tituloDeRuta(pathname), nombre, 'Control IPV'].filter(Boolean).join(' · ');
+  }, [nombre, pathname]);
 
   if (nombre === null) return null; // evita un parpadeo mientras carga
 
@@ -122,6 +136,15 @@ const SECCIONES = [
 
 const AppLayout = () => {
   const location = useLocation();
+  const navRef = useRef(null);
+
+  // En móvil el menú se desplaza: la sección abierta tiene que quedar a la vista.
+  useEffect(() => {
+    const nav = navRef.current;
+    const activa = nav?.querySelector('[aria-current="page"]');
+    if (activa) nav.scrollLeft = activa.offsetLeft - (nav.clientWidth - activa.offsetWidth) / 2;
+  }, [location.pathname]);
+
   const isActive = (base) => {
     if (base === '/') return location.pathname === '/' || location.pathname.startsWith('/ipv/');
     return location.pathname.startsWith(base);
@@ -140,8 +163,9 @@ const AppLayout = () => {
           </Link>
           <NegocioBadge />
           <nav
+            ref={navRef}
             aria-label="Secciones"
-            className="order-last -mx-4 flex h-11 w-[calc(100%+2rem)] items-stretch overflow-x-auto border-t border-white/15 px-1 md:order-none md:mx-0 md:h-full md:w-auto md:min-w-0 md:flex-1 md:border-t-0 md:px-0"
+            className="relative order-last -mx-4 flex h-11 w-[calc(100%+2rem)] items-stretch overflow-x-auto border-t border-white/15 px-1 md:order-none md:mx-0 md:h-full md:w-auto md:min-w-0 md:flex-1 md:border-t-0 md:px-0"
           >
             {SECCIONES.map(({ to, texto }) => (
               <NavLink
