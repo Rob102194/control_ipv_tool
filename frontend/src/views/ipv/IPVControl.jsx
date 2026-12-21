@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronRight, History, Layers, Plus } from 'lucide-react';
+import { ChevronRight, FileText, History, Layers } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -88,7 +88,7 @@ function IPVControl() {
                 </Campo>
                 <BotonAccion
                     ocupado={loading}
-                    icono={<Plus />}
+                    icono={<FileText />}
                     disabled={!fecha}
                     onClick={() => irARegistro(fecha)}
                 >
@@ -97,6 +97,11 @@ function IPVControl() {
                 <Button variant="outline" onClick={() => setShowRegistrosListModal(true)}>
                     <History /> Consultar hojas guardadas
                 </Button>
+                {fecha === formatDateAyer() && (
+                    <p className="basis-full text-[13px] text-tinta-2">
+                        Por defecto se abre la de ayer: el IPV se cierra a día vencido.
+                    </p>
+                )}
             </div>
 
             <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_380px]">

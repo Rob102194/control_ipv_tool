@@ -4,8 +4,10 @@ import { Textarea } from '@/components/ui/textarea';
 import { Modal } from '@/components/app';
 
 // Comentario de una celda de la hoja: explica una cifra (p. ej. por qué hay
-// una diferencia) y aparece en las notas del informe.
-function CommentModal({ show, onHide, onSave, onDelete, comment, label, focoAlCerrar }) {
+// una diferencia) y aparece en las notas del informe. `contexto` es la cifra
+// que se explica (el diálogo tapa el renglón) y `ejemplo`, un ejemplo que
+// encaje con ella.
+function CommentModal({ show, onHide, onSave, onDelete, comment, label, contexto, ejemplo, focoAlCerrar }) {
     const [text, setText] = useState(comment || '');
 
     useEffect(() => {
@@ -27,7 +29,7 @@ function CommentModal({ show, onHide, onSave, onDelete, comment, label, focoAlCe
             abierto={show}
             onCerrar={onHide}
             titulo="Comentario"
-            descripcion={label}
+            descripcion={contexto || label}
             focoAlCerrar={focoAlCerrar}
             pie={(
                 <>
@@ -46,7 +48,7 @@ function CommentModal({ show, onHide, onSave, onDelete, comment, label, focoAlCe
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 aria-label="Texto del comentario"
-                placeholder="Por ejemplo: se rompió una botella al descargar."
+                placeholder={`Por ejemplo: ${ejemplo || 'por qué esta cifra es así'}.`}
                 autoFocus
             />
             <p className="mt-2 text-[13px] text-tinta-2">

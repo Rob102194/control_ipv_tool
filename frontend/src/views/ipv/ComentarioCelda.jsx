@@ -10,7 +10,7 @@ import CommentModal from './CommentModal';
 // En la hoja, el botón vacío solo se ve en el renglón señalado o con foco
 // (index.css, .btn-comentario): con más de cien renglones, seis iconos por
 // renglón tapaban las cifras. `enTab` lo deja siempre visible.
-function ComentarioCelda({ comment, label, onChange, abierto, onAbrir, onCerrar, focoAlCerrar, enTab = false, titulo, ...resto }) {
+function ComentarioCelda({ comment, label, onChange, abierto, onAbrir, onCerrar, focoAlCerrar, enTab = false, titulo, contexto, ejemplo, ...resto }) {
     const atajo = enTab ? '' : ' (Alt+C)';
     // Sin casilla a la que volver, el foco vuelve al propio botón.
     const botonRef = useRef(null);
@@ -41,6 +41,8 @@ function ComentarioCelda({ comment, label, onChange, abierto, onAbrir, onCerrar,
                 onDelete={() => onChange('')}
                 comment={comment}
                 label={label}
+                contexto={contexto}
+                ejemplo={ejemplo}
                 focoAlCerrar={focoAlCerrar || botonRef}
             />
         </>

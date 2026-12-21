@@ -70,6 +70,12 @@ function CeldaDiferencia({ item, nombre, onCommentChange }) {
                         abierto={abierto}
                         onAbrir={() => setAbierto(true)}
                         onCerrar={() => setAbierto(false)}
+                        contexto={`Diferencia de ${nombre}: ${fmtDiferencia(item.diferencia)}`
+                            + (Number(item.diferencia) < 0 ? ' (faltante)' : Number(item.diferencia) > 0 ? ' (sobrante)' : '')
+                            + `. Final físico ${fmtCantidad(item.final_fisico)} − final teórico ${fmtCantidad(item.final_teorico)}.`}
+                        ejemplo={Number(item.diferencia) > 0
+                            ? 'una entrada que no se anotó en (2)'
+                            : 'se rompió una botella y no se apuntó como merma'}
                         titulo={otros.length && !comentario
                             ? `Explicar la diferencia (ya hay comentario en ${otros.join(', ')})`
                             : comentario ? 'Editar la explicación' : 'Explicar la diferencia'}
@@ -106,7 +112,7 @@ function AreaIPVTab({ filas, unidades = {}, cierres, fechaCierre, onItemChange, 
                     </th>
                     <th className="ipv-col-ing" scope="col"><span className="col-n">&nbsp;</span>Ingrediente</th>
                     {COLUMNAS.map(c => (
-                        <Cabecera key={c.campo} col={c}>
+                        <Cabecera key={c.campo} col={c} className={c.editable ? 'pr-[40px]' : undefined}>
                             <span className="col-n">({c.n})</span>
                             {c.titulo}
                             {c.formula && <span className="col-f">{c.formula}</span>}

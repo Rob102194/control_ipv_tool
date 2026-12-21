@@ -18,6 +18,7 @@ import AreaIPVTab, { COLUMNAS, COLUMNA_DIFERENCIA, sinExplicar } from './AreaIPV
 import ReporteIPV from './ReporteIPV';
 import ReportePreviewModal from './ReportePreviewModal';
 import { formatDateEs, formatDateLocal } from '../../utils/date';
+import { fmtCantidad } from '../../utils/numero';
 import { useCambiosSinGuardar } from '../../utils/cambiosSinGuardar';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { useToast } from '../../contexts/ToastContext';
@@ -171,9 +172,10 @@ function AyudaHoja() {
                 </ul>
                 <ul className="space-y-1 border-t border-regla px-4 py-3 text-[13px] text-tinta-2">
                     <li>Puedes escribir con coma o punto (30,5) y operaciones (12+6).</li>
-                    <li><kbd className="font-sans font-semibold text-tinta">Enter</kbd> o <kbd className="font-sans font-semibold text-tinta">↓</kbd> baja al renglón siguiente; <kbd className="font-sans font-semibold text-tinta">↑</kbd> sube; <kbd className="font-sans font-semibold text-tinta">Esc</kbd> deshace lo escrito.</li>
+                    <li>Las flechas mueven entre casillas en las cuatro direcciones (<kbd className="font-sans font-semibold text-tinta">Enter</kbd> también baja); escribiendo, <kbd className="font-sans font-semibold text-tinta">←</kbd> y <kbd className="font-sans font-semibold text-tinta">→</kbd> recorren el texto. <kbd className="font-sans font-semibold text-tinta">Esc</kbd> deshace lo escrito.</li>
                     <li><kbd className="font-sans font-semibold text-tinta">Alt+C</kbd> añade un comentario a la casilla.</li>
                     <li><kbd className="font-sans font-semibold text-tinta">Alt+D</kbd> va a la siguiente diferencia sin explicar.</li>
+                    <li><kbd className="font-sans font-semibold text-tinta">{TECLA_MOD}+Z</kbd> deshace la última cifra cambiada.</li>
                     <li><kbd className="font-sans font-semibold text-tinta">{TECLA_MOD}+F</kbd> busca un producto; <kbd className="font-sans font-semibold text-tinta">{TECLA_MOD}+S</kbd> guarda la hoja.</li>
                     <li>Nada se guarda hasta pulsar «Guardar hoja».</li>
                 </ul>
@@ -266,6 +268,7 @@ function RegistroIPV() {
         setFiltro(null);
         setBusqueda('');
         setInicioRevisado(new Set());
+        historialRef.current = [];
         setAbriendo(true);
         abrirHoja(fecha).then((consumo) => {
             if (!vigente) return;
@@ -311,9 +314,40 @@ function RegistroIPV() {
         setCopiaLimpieza(null);
     };
 
-    const onItemChange = (...args) => {
-        handleItemChange(...args);
+    // Cifras cambiadas en esta visita, para deshacerlas de una en una
+    // (Ctrl/Cmd+Z fuera de una casilla en edición).
+    const historialRef = useRef([]);
+
+    const onItemChange = (areaNombre, productoId, campo, valor) => {
+        const item = (inventario[areaNombre] || []).find(i => i.producto_id === productoId);
+        if (item) {
+            historialRef.current.push({
+                areaNombre, productoId, campo, anterior: Number(item[campo]) || 0, nombre: item.producto_nombre,
+            });
+            if (historialRef.current.length > 100) historialRef.current.shift();
+        }
+        handleItemChange(areaNombre, productoId, campo, valor);
         onMarcarCambio();
+    };
+
+    const deshacerCifra = () => {
+        const u = historialRef.current.pop();
+        if (!u) {
+            showToast('No hay cifras que deshacer en esta hoja.', 'warning');
+            return;
+        }
+        // Sale de la casilla en edición (sin cambios: si no, no se llega aquí)
+        // para que no vuelva a confirmar su texto encima de lo deshecho.
+        if (document.activeElement?.classList?.contains('celda-input')) document.activeElement.blur();
+        handleItemChange(u.areaNombre, u.productoId, u.campo, u.anterior);
+        onMarcarCambio();
+        if (u.areaNombre !== activeArea) seleccionarArea(u.areaNombre);
+        const titulo = COLUMNAS.find(c => c.campo === u.campo)?.titulo || u.campo;
+        const etiqueta = `${titulo} de ${u.nombre}`;
+        showToast(`Deshecho: ${etiqueta} vuelve a ${fmtCantidad(u.anterior)}.`);
+        requestAnimationFrame(() => {
+            document.querySelector(`#panel-area input[aria-label="${CSS.escape(etiqueta)}"]`)?.focus();
+        });
     };
 
     const onCommentChange = (...args) => {
@@ -358,7 +392,9 @@ function RegistroIPV() {
             + '. El consumo se mantiene porque sale de las ventas. '
             + 'No se guarda hasta que pulses «Guardar hoja», y podrás deshacerlo.';
         if (await confirmar(`¿Poner a cero ${donde}?`, { detalle, confirmLabel: 'Poner a cero' })) {
-            setCopiaLimpieza({ inventario, dirty, donde });
+            setCopiaLimpieza({ inventario, dirty, deDonde: soloArea ? `del área ${soloArea}` : 'de la hoja' });
+            // El deshacer de una cifra no sigue a través de un cambio masivo.
+            historialRef.current = [];
             handleLimpiarDatos(soloArea);
             setDirty(true);
             setFiltro(null);
@@ -366,6 +402,7 @@ function RegistroIPV() {
     };
 
     const onDeshacerLimpieza = () => {
+        historialRef.current = [];
         restaurarInventario(copiaLimpieza.inventario);
         setDirty(copiaLimpieza.dirty);
         setCopiaLimpieza(null);
@@ -418,6 +455,7 @@ function RegistroIPV() {
     const onUsarCierres = () => {
         const n = usarCierresAnteriores(activeArea);
         if (n) {
+            historialRef.current = [];
             onMarcarCambio();
             showToast(`Inicio igual al cierre del ${fechaCierre} en ${plural(n, 'producto', 'productos')}.`);
         }
@@ -477,6 +515,13 @@ function RegistroIPV() {
             e.preventDefault();
             buscarRef.current.focus();
             buscarRef.current.select();
+        } else if (mod && !e.altKey && !e.shiftKey && e.code === 'KeyZ') {
+            const el = document.activeElement;
+            // Escribiendo en una casilla o en otro campo: el deshacer del texto.
+            if (el?.classList?.contains('celda-input') && el.value !== (el.dataset.inicial ?? '')) return;
+            if (el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !el.classList.contains('celda-input')))) return;
+            e.preventDefault();
+            deshacerCifra();
         } else if (e.altKey && !mod && e.code === 'KeyD') {
             e.preventDefault();
             irASinExplicar();
@@ -583,11 +628,7 @@ function RegistroIPV() {
                         <div className="hidden min-w-0 flex-col border-r border-regla px-3.5 py-3 sm:flex">
                             <dt className="etiqueta">Negocio</dt>
                             <dd className="truncate pt-1.5 text-[15px] font-semibold" title={negocio || undefined}>
-                                {negocio || (
-                                    <Link to="/configuracion" className="text-[13px] font-medium text-form underline underline-offset-2">
-                                        Poner nombre
-                                    </Link>
-                                )}
+                                {negocio || <span className="font-normal text-tinta-2">Sin nombre</span>}
                             </dd>
                         </div>
                         {[
@@ -681,6 +722,7 @@ function RegistroIPV() {
                                     <ListFilter />
                                     <span className="hidden md:inline">Solo con diferencia</span>
                                     <span className="md:hidden">{filtro ? filtro.size : nDiferenciasActiva}</span>
+                                    <span className="sr-only md:hidden">: solo con diferencia</span>
                                 </Button>
                             )}
                             <p className="hidden items-center gap-2 text-[12.5px] text-tinta-2 2xl:flex">
@@ -729,7 +771,7 @@ function RegistroIPV() {
                 {copiaLimpieza && (
                     <Aviso tipo="info" className="mx-5 mt-4 mb-0" onClose={() => setCopiaLimpieza(null)}>
                         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-                            <span>Se pusieron a cero las cifras de {copiaLimpieza.donde}. Aún no se ha guardado nada.</span>
+                            <span>Se pusieron a cero las cifras {copiaLimpieza.deDonde}. Aún no se ha guardado nada.</span>
                             <Button size="sm" variant="outline" onClick={onDeshacerLimpieza}>
                                 Deshacer
                             </Button>

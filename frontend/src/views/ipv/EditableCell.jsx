@@ -5,14 +5,27 @@ import { useToast } from '../../contexts/ToastContext';
 import { fmtCantidad, leerCantidad, paraEditar } from '../../utils/numero';
 import ComentarioCelda from './ComentarioCelda';
 
+// Ejemplo de comentario según la casilla.
+const EJEMPLO = {
+    inicio: 'no coincide con el cierre de ayer porque se recontó por la mañana',
+    entradas: 'llegó del almacén central sin albarán',
+    merma: 'se rompió una botella al descargar',
+    otras_salidas: 'consumo del personal',
+    final_fisico: 'se contó a las 23:00, con el bar aún abierto',
+};
+
 // Casilla editable de la hoja. Fuera de edición muestra la cifra con coma y
 // tres decimales (28,000); al entrar se selecciona para escribir encima.
 // Acepta coma o punto y operaciones (12+6). La cifra se confirma al salir de
 // la casilla de cualquier forma (Tab, clic fuera, Enter, flechas); si lo
 // escrito no es una cantidad válida se avisa y se mantiene la cifra anterior.
 //
-// Teclado: Enter o ↓ bajan a la misma columna del renglón siguiente, ↑ (o
-// Mayús+Enter) sube, Esc deshace lo escrito y Alt+C abre el comentario.
+// Teclado, como en una hoja de cálculo: Enter o ↓ bajan a la misma columna
+// del renglón siguiente, ↑ (o Mayús+Enter) sube; ← y → van a la casilla
+// anterior o siguiente del renglón (saltando las calculadas). Mientras se
+// escribe, ← y → mueven el cursor por el texto y solo cambian de casilla al
+// llegar a su principio o a su final. Esc deshace lo escrito y Alt+C abre el
+// comentario.
 //
 // Una cifra no válida deja la casilla en rojo (aria-invalid, con el motivo)
 // hasta que se escribe una válida. `referencia` ({ valor, texto }) marca en
@@ -46,14 +59,18 @@ function EditableCell({ value, onChange, onCommentChange, comment, label, campo,
         return true;
     };
 
-    const moverA = (delta) => {
+    // Casilla destino: otro renglón en la misma columna (filas) o la casilla
+    // editable anterior/siguiente del mismo renglón (columnas).
+    const destinoDe = ({ filas = 0, columnas = 0 }) => {
         const tabla = inputRef.current?.closest('table');
-        const destino = tabla?.querySelector(
-            `input[data-campo="${campo}"][data-renglon="${renglon + delta}"]`
-        );
-        if (!destino) return false;
-        destino.focus();
-        return true;
+        if (!tabla) return null;
+        if (filas) {
+            return tabla.querySelector(
+                `input[data-campo="${campo}"][data-renglon="${renglon + filas}"]`
+            );
+        }
+        const delRenglon = [...tabla.querySelectorAll(`input[data-campo][data-renglon="${renglon}"]`)];
+        return delRenglon[delRenglon.indexOf(inputRef.current) + columnas] || null;
     };
 
     // Pone el texto de edición y lo selecciona en el mismo instante (no en el
@@ -66,7 +83,11 @@ function EditableCell({ value, onChange, onCommentChange, comment, label, campo,
 
     const handleFocus = (e) => {
         confirmadaRef.current = false;
-        editar(e.target, actual === 0 ? '' : paraEditar(actual));
+        const t = actual === 0 ? '' : paraEditar(actual);
+        // Lo que había al entrar: si no se ha escrito nada, Ctrl/Cmd+Z deshace
+        // la última cifra de la hoja en vez de lo escrito (RegistroIPV).
+        e.target.dataset.inicial = t;
+        editar(e.target, t);
     };
 
     const handleBlur = () => {
@@ -87,24 +108,42 @@ function EditableCell({ value, onChange, onCommentChange, comment, label, campo,
             editar(e.currentTarget, actual === 0 ? '' : paraEditar(actual));
             return;
         }
-        let delta = 0;
-        if (e.key === 'Enter') delta = e.shiftKey ? -1 : 1;
-        else if (e.key === 'ArrowDown') delta = 1;
-        else if (e.key === 'ArrowUp') delta = -1;
-        if (!delta) return;
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        const el = e.currentTarget;
+        let mov = null;
+        if (e.key === 'Enter') mov = { filas: e.shiftKey ? -1 : 1 };
+        else if (e.shiftKey) return; // Mayús+flecha: seleccionar texto
+        else if (e.key === 'ArrowDown') mov = { filas: 1 };
+        else if (e.key === 'ArrowUp') mov = { filas: -1 };
+        else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+            const derecha = e.key === 'ArrowRight';
+            // Sin haber escrito nada (la cifra entera seleccionada), la flecha
+            // cambia de casilla; escribiendo, solo en el borde del texto.
+            const sinEscribir = el.value === (el.dataset.inicial ?? '');
+            const todoSeleccionado = el.selectionStart === 0 && el.selectionEnd === el.value.length;
+            const enBorde = el.selectionStart === el.selectionEnd
+                && el.selectionStart === (derecha ? el.value.length : 0);
+            if (!(sinEscribir && todoSeleccionado) && !enBorde) return;
+            mov = { columnas: derecha ? 1 : -1 };
+        }
+        if (!mov) return;
 
         e.preventDefault();
         if (!confirmar()) {
             // Cifra no válida: se queda en la casilla para corregirla.
-            e.currentTarget.select();
+            el.select();
             return;
         }
-        confirmadaRef.current = true;
-        if (!moverA(delta)) {
-            // Último (o primer) renglón: se queda aquí con la cifra confirmada.
-            confirmadaRef.current = false;
+        const destino = destinoDe(mov);
+        if (destino) {
+            confirmadaRef.current = true;
+            destino.focus();
+        } else {
+            // Borde de la hoja: se queda aquí con la cifra confirmada.
             const r = leerCantidad(texto ?? '');
-            editar(e.currentTarget, r.valor ? paraEditar(r.valor) : '');
+            const t = r.valor ? paraEditar(r.valor) : '';
+            el.dataset.inicial = t;
+            editar(el, t);
         }
     };
 
@@ -157,6 +196,8 @@ function EditableCell({ value, onChange, onCommentChange, comment, label, campo,
                 abierto={showCommentModal}
                 onAbrir={() => setShowCommentModal(true)}
                 onCerrar={() => setShowCommentModal(false)}
+                contexto={`${label}: ${fmtCantidad(actual)}`}
+                ejemplo={EJEMPLO[campo]}
                 focoAlCerrar={inputRef}
             />
         </div>
