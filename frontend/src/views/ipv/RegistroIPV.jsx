@@ -19,7 +19,7 @@ import ReportePreviewModal from './ReportePreviewModal';
 import { formatDateEs, formatDateLocal } from '../../utils/date';
 import { fmtCantidad } from '../../utils/numero';
 import { normalizar } from '../../utils/texto';
-import { estampar } from '../../utils/movimiento';
+import { destellar, estampar, pocoMovimiento } from '../../utils/movimiento';
 import { useAvisoAlSalir, useCambiosSinGuardar } from '../../utils/cambiosSinGuardar';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { useToast } from '../../contexts/ToastContext';
@@ -125,7 +125,7 @@ function PestanasArea({ areas, activa, diferencias, sinExplicarPorArea, onSelecc
                     type="button"
                     tabIndex={-1}
                     aria-hidden="true"
-                    onClick={() => listaRef.current?.scrollBy({ left: 160, behavior: 'smooth' })}
+                    onClick={() => listaRef.current?.scrollBy({ left: 160, behavior: pocoMovimiento() ? 'auto' : 'smooth' })}
                     className="absolute inset-y-0 right-0 flex w-8 items-center justify-center border-l border-regla bg-hoja text-form"
                 >
                     <ChevronRight className="size-4" />
@@ -229,6 +229,10 @@ function RegistroIPV() {
     // consumo que se aplica solo al abrir el día marca la hoja «Sin guardar»,
     // pero vuelve a calcularse al entrar, así que por él no se pregunta.
     const [editada, setEditada] = useState(false);
+    // Ya se hizo algo en la hoja: desde entonces las cifras que cambien
+    // destellan. Sigue así aunque se deshaga y `editada` vuelva a false.
+    const [tocada, setTocada] = useState(false);
+    useEffect(() => { if (editada) setTocada(true); }, [editada]);
     const porPerder = dirty && editada;
     useCambiosSinGuardar(porPerder);
     const permitirSalir = useAvisoAlSalir(
@@ -273,6 +277,7 @@ function RegistroIPV() {
         let vigente = true;
         setDirty(false);
         setEditada(false);
+        setTocada(false);
         setGuardadaA(null);
         setVentasCambiadas(false);
         setCopiaLimpieza(null);
@@ -524,6 +529,8 @@ function RegistroIPV() {
         )) || candidatos[0];
         destino.scrollIntoView({ block: 'center' });
         destino.querySelector('[data-explicar]')?.focus();
+        // Tras el salto, el renglón se tiñe un momento para encontrarlo.
+        destino.querySelectorAll('td').forEach(destellar);
     };
 
     // Atajos de la hoja. No actúan con un diálogo abierto (Ctrl+S guardaría
@@ -849,7 +856,7 @@ function RegistroIPV() {
                         ) : <AreaIPVTab
                             // Otra área u otro día es otra tabla: nada destella al cambiar.
                             key={`${fecha}|${activeArea}`}
-                            destella={editada}
+                            destella={editada || tocada}
                             filas={filas}
                             unidades={unidades}
                             cierres={cierresArea}

@@ -169,6 +169,7 @@ function AreaIPVTab({ filas, unidades = {}, cierres, fechaCierre, onItemChange, 
                                         label={`${c.titulo} de ${nombre}`}
                                         campo={c.campo}
                                         renglon={i}
+                                        destella={destella}
                                         value={item[c.campo]}
                                         onChange={(value) => onItemChange(item.producto_id, c.campo, value)}
                                         onCommentChange={(comment) => onCommentChange(item.producto_id, c.campo, comment)}

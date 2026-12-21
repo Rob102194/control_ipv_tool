@@ -2,7 +2,7 @@
 // pantalla: si no corren, no se pierde nada.
 const FRENADA = 'cubic-bezier(0.16, 1, 0.3, 1)';
 
-const pocoMovimiento = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const pocoMovimiento = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // Tinte que se desvanece: «esto acaba de cambiar». Solo color, así que se
 // mantiene también con «reducir movimiento».

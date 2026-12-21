@@ -294,6 +294,9 @@ Toda pantalla que edite pregunta antes de perder algo (menú, Atrás, recargar o
 ### Movimiento
 Poco y con un motivo; las funciones están en `utils/movimiento.js`.
 - **Casilla calculada que cambia** por algo que se hizo en la hoja: tinte que se desvanece en 900 ms. Nada destella al abrir un día, cambiar de área o buscar.
+- **Casilla escrita que cambia la app** (usar el cierre, poner a cero, deshacer): el mismo tinte. Lo que se acaba de teclear no destella.
+- **Salto a la siguiente diferencia** (Alt+D): el renglón de destino se tiñe.
+- **Botón pulsado:** baja 1px mientras se mantiene.
 - **Sello «Guardada»:** al guardar, se estampa (280 ms). Con «reducir movimiento», solo aparece.
 - **Avisos flotantes:** entran subiendo 4px (200 ms) y salen fundiéndose (150 ms).
 - **Modelos de área:** al agregar, se dice en qué renglón quedó y el renglón se tiñe; la vista no se mueve del buscador.

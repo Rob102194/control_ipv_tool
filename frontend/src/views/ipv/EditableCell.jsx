@@ -1,9 +1,10 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useLayoutEffect } from 'react';
 import { cn } from '@/lib/utils';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useToast } from '../../contexts/ToastContext';
 import { fmtCantidad, leerCantidad, paraEditar } from '../../utils/numero';
 import ComentarioCelda from './ComentarioCelda';
+import { destellar } from '../../utils/movimiento';
 
 // Ejemplo de comentario según la casilla.
 const EJEMPLO = {
@@ -31,7 +32,7 @@ const EJEMPLO = {
 // hasta que se escribe una válida. `referencia` ({ valor, texto }) marca en
 // ámbar la casilla si su cifra no coincide con ella (el inicio frente al
 // cierre del día anterior).
-function EditableCell({ value, onChange, onCommentChange, comment, label, campo, renglon, referencia }) {
+function EditableCell({ value, onChange, onCommentChange, comment, label, campo, renglon, referencia, destella }) {
     const showToast = useToast();
     const inputRef = useRef(null);
     // null = no se está editando; mientras se edita, el texto tal cual.
@@ -45,6 +46,18 @@ function EditableCell({ value, onChange, onCommentChange, comment, label, campo,
     const actual = Number(value) || 0;
     const mostrado = texto ?? fmtCantidad(actual);
 
+    // Destella si la cifra la cambió la app (usar el cierre, poner a cero,
+    // deshacer) y no lo que se acaba de escribir aquí.
+    const anterior = useRef(actual);
+    const escrita = useRef(null);
+    useLayoutEffect(() => {
+        const cambio = anterior.current !== actual;
+        anterior.current = actual;
+        const propia = escrita.current === actual;
+        escrita.current = null;
+        if (cambio && !propia && destella) destellar(inputRef.current?.closest('td'));
+    }, [actual, destella]);
+
     const confirmar = () => {
         if (texto === null) return true;
         const r = leerCantidad(texto);
@@ -55,7 +68,10 @@ function EditableCell({ value, onChange, onCommentChange, comment, label, campo,
             return false;
         }
         setInvalida(null);
-        if (r.valor !== actual) onChange(r.valor);
+        if (r.valor !== actual) {
+            escrita.current = r.valor;
+            onChange(r.valor);
+        }
         return true;
     };
 
