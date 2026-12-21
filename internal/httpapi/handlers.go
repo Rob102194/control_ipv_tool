@@ -29,6 +29,7 @@ type api struct {
 	logger     *slog.Logger
 	backups    BackupManager
 	pickFolder func(ctx context.Context) (string, error)
+	saveDialog func(ctx context.Context, nombre string) (string, error)
 	negocios   NegociosManager
 }
 
@@ -42,7 +43,12 @@ func respondJSON(w http.ResponseWriter, status int, v any) {
 
 // decode lee el cuerpo JSON en dst y valida sus etiquetas `validate`.
 func (a *api) decode(w http.ResponseWriter, r *http.Request, dst any) bool {
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBodyBytes))
+	return a.decodeHasta(w, r, dst, maxBodyBytes)
+}
+
+// decodeHasta es decode con otro tamaño máximo de cuerpo.
+func (a *api) decodeHasta(w http.ResponseWriter, r *http.Request, dst any, max int64) bool {
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, max))
 	if err != nil {
 		var maxErr *http.MaxBytesError
 		if errors.As(err, &maxErr) {

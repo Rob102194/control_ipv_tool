@@ -201,7 +201,7 @@ la cabecera que no coincide, y `make desktop-compile` funciona.
   5. cerrar y abrir: debe volver al último negocio;
   6. lanzar la app dos veces: debe traer al frente la ventana abierta;
   7. cambiar de negocio y renombrarlo: el título de la ventana debe seguirlo.
-- [ ] Subir la versión y publicar (requiere tu confirmación).
+- [x] Subir la versión y publicar (0.3.0, con tu confirmación).
 
 ---
 

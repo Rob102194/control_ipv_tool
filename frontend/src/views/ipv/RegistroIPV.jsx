@@ -19,6 +19,7 @@ import ReportePreviewModal from './ReportePreviewModal';
 import { formatDateEs, formatDateLocal } from '../../utils/date';
 import { fmtCantidad } from '../../utils/numero';
 import { normalizar } from '../../utils/texto';
+import { guardarArchivo } from '../../utils/guardarArchivo';
 import { destellar, estampar, pocoMovimiento } from '../../utils/movimiento';
 import { useAvisoAlSalir, useCambiosSinGuardar } from '../../utils/cambiosSinGuardar';
 import { useConfirm } from '../../contexts/ConfirmContext';
@@ -449,11 +450,14 @@ function RegistroIPV() {
         try {
             // jsPDF solo se descarga al exportar, no al abrir la hoja.
             const { default: ReporteIPV } = await import('./ReporteIPV');
-            ReporteIPV({ ...reporteDataFiltrado, borrador: modo === 'borrador' });
+            const { blob, nombre } = ReporteIPV({ ...reporteDataFiltrado, borrador: modo === 'borrador' });
+            const aviso = await guardarArchivo(blob, nombre);
+            if (aviso === null) return; // canceló: la vista previa sigue abierta
+            if (aviso) showToast(aviso);
             setShowPreview(false);
         } catch (err) {
             console.error(err);
-            showToast('No se pudo generar el PDF. Recarga la página e inténtalo de nuevo.', 'danger');
+            showToast(err.response?.data?.error || 'No se pudo generar el PDF. Recarga la página e inténtalo de nuevo.', 'danger');
         }
     };
 

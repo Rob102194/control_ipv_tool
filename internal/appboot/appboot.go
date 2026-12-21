@@ -46,6 +46,9 @@ type Options struct {
 	// cmd/desktop la cablea; devuelve ("", nil) si el usuario cancela el
 	// diálogo. Ver httpapi.Deps.PickFolder.
 	ElegirCarpeta func(ctx context.Context) (string, error)
+	// ElegirDestino abre el diálogo nativo «Guardar como» (solo escritorio; nil
+	// en web). Devuelve ("", nil) si se cancela. Ver httpapi.Deps.SaveDialog.
+	ElegirDestino func(ctx context.Context, nombre string) (string, error)
 	// SinImportarLegado impide importar la BD de la versión Python cuando la BD
 	// aún no existe: un negocio nuevo debe nacer vacío, no con los datos del
 	// original.
@@ -116,6 +119,7 @@ func NewWithOptions(cfg platform.Config, logger *slog.Logger, opts Options) (*Ap
 		AuthMiddleware: opts.AuthMiddleware,
 		Backups:        bm,
 		PickFolder:     opts.ElegirCarpeta,
+		SaveDialog:     opts.ElegirDestino,
 		Negocios:       opts.Negocios,
 	})
 

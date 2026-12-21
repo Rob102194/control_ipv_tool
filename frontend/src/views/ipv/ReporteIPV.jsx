@@ -199,7 +199,10 @@ const ReporteIPV = (reporteData) => {
         doc.text(`Página ${i} de ${totalPaginas}`, pageWidth - MARGIN_X, pageHeight - 9, { align: 'right' });
     }
 
-    doc.save(`reporte_ipv_${reporteData.fecha}${reporteData.borrador ? '_borrador' : ''}.pdf`);
+    return {
+        blob: doc.output('blob'),
+        nombre: `reporte_ipv_${reporteData.fecha}${reporteData.borrador ? '_borrador' : ''}.pdf`,
+    };
 };
 
 export default ReporteIPV;

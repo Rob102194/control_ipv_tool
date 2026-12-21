@@ -12,6 +12,7 @@ import { useScrollRestore } from '../../hooks/useScrollRestore';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { useToast } from '../../contexts/ToastContext';
 import { motivoDe, normalizar } from '../../utils/texto';
+import { guardarArchivo } from '../../utils/guardarArchivo';
 
 // Componente para mostrar la lista de productos
 const ProductoList = () => {
@@ -87,13 +88,8 @@ const ProductoList = () => {
   const handleExportar = async () => {
     try {
       const response = await exportarProductos();
-      const url = window.URL.createObjectURL(new Blob([response.data]));
-      const link = document.createElement('a');
-      link.href = url;
-      link.setAttribute('download', 'productos.xlsx');
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
+      const aviso = await guardarArchivo(response.data, 'productos.xlsx');
+      if (aviso) showToast(aviso);
     } catch (err) {
       setError('Error al exportar los productos');
       console.error(err);

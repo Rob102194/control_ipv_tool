@@ -93,7 +93,7 @@ Varios campos de `appboot.Options`/`httpapi.Deps` son `nil` en un despliegue
 y están cableados en el otro, siguiendo siempre el mismo patrón que
 `AuthMiddleware`: el handler HTTP comprueba el nil y responde con un error de
 dominio explicando que la función no está disponible en ese modo (nunca un
-panic ni un fallo silencioso). Hoy hay cuatro:
+panic ni un fallo silencioso). Hoy hay cinco:
 
 - `AuthMiddleware` — nil en escritorio, pendiente en web (ver
   `docs/web-roadmap.md`).
@@ -106,6 +106,10 @@ panic ni un fallo silencioso). Hoy hay cuatro:
   *servidor*). `cmd/desktop` lo cablea capturando el contexto real de Wails
   en `OnStartup`; en `cmd/server` queda `nil` y el frontend muestra el campo
   de texto manual como alternativa.
+- `SaveDialog` (`appboot.Options.ElegirDestino`) — «Guardar como» nativo para
+  los archivos que genera la app (PDF, Excel, backups): la ventana de macOS
+  ignora las descargas del navegador. Cualquier descarga nueva del frontend pasa
+  por `utils/guardarArchivo.js`, no por un enlace `download` propio.
 - `Negocios` (`httpapi.NegociosManager`) — selector de negocios, solo en
   escritorio (ver abajo). nil en web: `GET /api/negocios` responde
   `disponible: false` y el frontend oculta el selector.

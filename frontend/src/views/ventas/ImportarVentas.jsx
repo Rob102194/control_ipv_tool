@@ -11,6 +11,7 @@ import { useAvisoAlSalir, useCambiosSinGuardar } from '../../utils/cambiosSinGua
 import { rutaListaVentas } from '../../utils/periodoVentas';
 import { fmtEntero } from '../../utils/numero';
 import { motivoDe, plural } from '../../utils/texto';
+import { guardarArchivo } from '../../utils/guardarArchivo';
 import { useToast } from '../../contexts/ToastContext';
 
 // Valores del selector de cada nombre sin receta: '' (sin decidir), CREAR,
@@ -158,14 +159,8 @@ const ImportarVentas = () => {
     const descargarEjemplo = async () => {
         try {
             const { data } = await descargarEjemploVentas();
-            const url = window.URL.createObjectURL(new Blob([data]));
-            const link = document.createElement('a');
-            link.href = url;
-            link.setAttribute('download', 'ventas_ejemplo.xlsx');
-            document.body.appendChild(link);
-            link.click();
-            link.remove();
-            window.URL.revokeObjectURL(url);
+            const aviso = await guardarArchivo(data, 'ventas_ejemplo.xlsx');
+            if (aviso) showToast(aviso);
         } catch (err) {
             console.error(err);
             showToast('No se pudo descargar el ejemplo. Inténtalo de nuevo.', 'danger');

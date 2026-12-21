@@ -12,6 +12,7 @@ import { useNegocios } from '../../contexts/NegociosContext';
 import { useRestoreLock } from '../../contexts/RestoreLockContext';
 import NegociosCard from './NegociosCard';
 import { formatDateTimeEs } from '../../utils/date';
+import { guardarArchivo } from '../../utils/guardarArchivo';
 
 function formatearTamano(bytes) {
   if (bytes < 1024) return `${bytes} B`;
@@ -153,13 +154,8 @@ const ConfiguracionPage = () => {
   const descargarBackup = async (nombreArchivo) => {
     try {
       const response = await backupApi.descargar(nombreArchivo);
-      const url = window.URL.createObjectURL(new Blob([response.data]));
-      const link = document.createElement('a');
-      link.href = url;
-      link.setAttribute('download', nombreArchivo);
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
+      const aviso = await guardarArchivo(response.data, nombreArchivo);
+      if (aviso) showToast(aviso);
     } catch (err) {
       showToast('Error al descargar el backup.', 'danger');
       console.error(err);

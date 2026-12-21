@@ -78,6 +78,18 @@ func main() {
 				CanCreateDirectories: true,
 			})
 		},
+		ElegirDestino: func(_ context.Context, nombre string) (string, error) {
+			if ctxRef == nil {
+				return "", fmt.Errorf("la ventana de la aplicación todavía no está lista")
+			}
+			ext := filepath.Ext(nombre)
+			return wruntime.SaveFileDialog(ctxRef, wruntime.SaveDialogOptions{
+				Title:                "Guardar como",
+				DefaultFilename:      nombre,
+				CanCreateDirectories: true,
+				Filters:              []wruntime.FileFilter{{DisplayName: "Archivo " + ext, Pattern: "*" + ext}},
+			})
+		},
 		AlCambiarNegocio: func(nombre string) {
 			if ctxRef != nil {
 				wruntime.WindowSetTitle(ctxRef, tituloVentana(nombre))

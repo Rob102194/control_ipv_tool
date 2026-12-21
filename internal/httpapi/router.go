@@ -35,6 +35,10 @@ type Deps struct {
 	// servidor web: el handler responde que no está disponible, y el
 	// frontend sigue ofreciendo escribir la ruta a mano como alternativa.
 	PickFolder func(ctx context.Context) (string, error)
+	// SaveDialog, si se indica, abre el diálogo «Guardar como» y devuelve la
+	// ruta elegida ("" si se cancela). Solo escritorio; nil en web, donde el
+	// navegador descarga por su cuenta.
+	SaveDialog func(ctx context.Context, nombre string) (string, error)
 	// Negocios, si se indica, habilita /api/negocios (selector de negocios, solo
 	// en escritorio). nil: la lista responde que no está disponible y el resto
 	// devuelve un error explicándolo.
@@ -55,7 +59,7 @@ func NewRouter(d Deps) http.Handler {
 	r.Get("/healthz", healthHandler(d))
 
 	if d.Services != nil {
-		a := &api{svc: d.Services, logger: d.Logger, backups: d.Backups, pickFolder: d.PickFolder, negocios: d.Negocios}
+		a := &api{svc: d.Services, logger: d.Logger, backups: d.Backups, pickFolder: d.PickFolder, saveDialog: d.SaveDialog, negocios: d.Negocios}
 		r.Route("/api", func(r chi.Router) {
 			r.Use(sinCache)
 			if d.AuthMiddleware != nil {
@@ -155,6 +159,10 @@ func mountAPI(r chi.Router, a *api) {
 	r.Post("/negocios", a.negociosCreate)
 	r.Post("/negocios/{id}/activar", a.negociosActivar)
 	r.Delete("/negocios/{id}", a.negociosQuitar)
+
+	// Guardar archivos generados (nuevo, sin paridad con la versión Python)
+	r.Get("/archivos", a.archivosDisponible)
+	r.Post("/archivos", a.archivosGuardar)
 
 	// Backups (nuevo, sin paridad con la versión Python)
 	r.Get("/backups", a.backupsList)

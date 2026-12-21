@@ -11,11 +11,14 @@ import * as productoApi from '../../api/productoApi';
 import { obtenerHistorial } from '../../api/historialApi';
 import { useScrollRestore } from '../../hooks/useScrollRestore';
 import { useConfirm } from '../../contexts/ConfirmContext';
+import { useToast } from '../../contexts/ToastContext';
 import { normalizar } from '../../utils/texto';
+import { guardarArchivo } from '../../utils/guardarArchivo';
 
 // Componente para listar, gestionar e importar recetas
 const RecetaList = () => {
   const confirmar = useConfirm();
+  const showToast = useToast();
   // Búsqueda, orden y filtro viven en la URL (no en useState): al entrar a
   // editar una receta y volver, React Router desmonta y remonta este
   // componente, y un useState perdería el filtro elegido. Con la URL como
@@ -139,13 +142,8 @@ const RecetaList = () => {
   const handleExportar = async () => {
     try {
       const response = await recetaApi.exportar();
-      const url = window.URL.createObjectURL(new Blob([response.data]));
-      const link = document.createElement('a');
-      link.href = url;
-      link.setAttribute('download', 'recetas.xlsx');
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
+      const aviso = await guardarArchivo(response.data, 'recetas.xlsx');
+      if (aviso) showToast(aviso);
     } catch (error) {
       setError('Error al exportar las recetas');
       console.error(error);

@@ -175,7 +175,7 @@ export function Modal({ abierto, onCerrar, titulo, descripcion, ancho = 'md', pi
             <DialogDescription className="sr-only">{titulo}</DialogDescription>
           )}
         </DialogHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">{children}</div>
+        <div className="min-h-0 flex-auto overflow-y-auto px-6 py-5">{children}</div>
         {pie && <DialogFooter className="border-t border-regla bg-papel px-6 py-3">{pie}</DialogFooter>}
       </DialogContent>
     </Dialog>
