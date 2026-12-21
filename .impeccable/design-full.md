@@ -11,6 +11,9 @@ colors:
   regla: "#cfdad7"
   regla-fina: "#e2e8e6"
   caja: "#b8c7c3"
+  caja-campo: "#7d908b"
+  cero: "#56706b"
+  col-n: "#4d6662"
   tinta: "#14171a"
   tinta-2: "#3e4a48"
   faltante: "#c8102e"
@@ -151,10 +154,10 @@ La densidad es alta y deliberada: un solo renglón de 36px en todas las tablas, 
 Paleta de impreso oficial: papel, hoja blanca, una tinta de formulario verde y tinta negra, con tres tintas de estado que solo aparecen cuando significan algo.
 
 ### Primary
-- **Verde Petróleo de Formulario** (tinta-form): la tinta impresa. Barra superior, borde de las hojas (`.hoja`), línea bajo cabeceras de tabla y de página, etiquetas, botón principal, pestaña activa, anillo de foco y cursor de texto. También es el color del estado de éxito ("Sin cambios").
+- **Verde Petróleo de Formulario** (tinta-form): la tinta impresa. Barra superior, borde de las hojas (`.hoja`), línea bajo cabeceras de tabla y de página, etiquetas, botón principal, pestaña activa, anillo de foco y cursor de texto. También es el color del estado de éxito ("Al día", "Guardada").
 - **Verde Petróleo Hondo** (tinta-form-hover): solo el hover del botón principal y del botón de comentario activo.
 - **Verde Velado** (tinta-form-suave): fondo de las cabeceras de tabla, de las celdas calculadas y de los hovers de botones secundarios.
-- **Verde Gris de Numeración** (tinta-form-media): números de columna (1)…(8), número de renglón, unidad del ingrediente, diferencia en cero, chevrones de los selectores.
+- **Verde Gris de Numeración** (tinta-form-media): chevrones de los selectores, lupa de los buscadores, botón de comentario vacío y borde de la casilla de la hoja al pasar el ratón.
 
 ### Secondary
 - **Rojo Faltante** (faltante): diferencia negativa en la hoja IPV, casilla con una cifra no válida, errores de campo, aviso de error y botón destructivo. Su versión suave (faltante-suave) es el fondo del aviso de error y del hover de "quitar"; faltante-hover (#a50d26) es solo el hover del botón destructivo.
@@ -170,7 +173,10 @@ Paleta de impreso oficial: papel, hoja blanca, una tinta de formulario verde y t
 - **Tinta Secundaria** (tinta-2): descripciones, ayudas, migas, texto de pestañas inactivas (7:1 sobre blanco).
 - **Regla** (regla): bordes entre campos, separadores del cajetín, borde de botones secundarios.
 - **Regla Fina** (regla-fina): líneas entre renglones de tabla.
-- **Caja** (caja): borde de los campos editables y color de las barras de desplazamiento.
+- **Caja** (caja): borde de las casillas de la hoja IPV, hover del botón secundario y barras de desplazamiento.
+- **Caja de Campo** (caja-campo): borde de los campos de formulario y casillas de selección; llega a 3:1 sobre el papel. Las casillas de la hoja IPV conservan el claro para no recargarla.
+- **Gris de Cero** (cero): ceros de la hoja, número de renglón y unidad del ingrediente. Pesa menos que una cifra real y mantiene 4,5:1 sobre las celdas calculadas.
+- **Gris de Columna** (col-n): números de columna (1)…(8) sobre la cabecera.
 
 ### Named Rules
 **The Two Inks Rule.** Lo impreso va en verde petróleo; lo que escribe o calcula la persona va en negro. Un dato nunca se pinta en la tinta del formulario, y una etiqueta nunca en negro.
@@ -251,8 +257,8 @@ Impresos y firmes: rectángulos de 36px con borde de 1px, texto semibold de 14px
 - **Internal Padding:** 16–20px en cabeceras; las tablas van a sangre.
 
 ### Inputs / Fields
-- **Style:** 36px, borde caja de 1px, fondo blanco, esquina de 1px, texto 14px. Etiqueta encima en estilo Label; ayuda o error debajo a 13px.
-- **Hover:** borde en verde gris.
+- **Style:** 36px, borde caja-campo de 1px, fondo blanco, esquina de 1px, texto 14px. Etiqueta encima en estilo Label; ayuda o error debajo a 13px.
+- **Hover:** borde verde en el selector y el buscador; el campo de texto no cambia.
 - **Focus:** borde verde más anillo interior de 1px verde (borde doble, sin halo exterior).
 - **Error:** borde rojo y mensaje rojo 500 debajo.
 - **Selector:** `<select>` nativo con el mismo aspecto y chevron en verde gris; se prefiere al desplegable personalizado por ser el que conoce el usuario poco técnico.
@@ -266,12 +272,12 @@ Impresos y firmes: rectángulos de 36px con borde de 1px, texto semibold de 14px
 - **Pestañas de área (en la hoja):** 44px, subrayado de 3px en verde en la activa (texto negro, 700), inactivas en tinta secundaria.
 
 ### Hoja IPV (componente firma)
-- **Cabecera de columna:** etiqueta estrecha en verde sobre verde velado, con el número de columna (1)…(8) en verde gris encima y, en las calculadas, la fórmula en negro 600 a anchura 90 % y sin mayúsculas debajo. Cabecera fija al desplazar.
-- **Renglón:** 36px; número de renglón con dos cifras (01, 02…) en verde gris a 12px; ingrediente en 600 con su unidad en minúsculas a 12px, recortado con puntos suspensivos y fijo a la izquierda. En el teléfono, la diferencia (8) queda además fija a la derecha.
+- **Cabecera de columna:** etiqueta estrecha en verde sobre verde velado, con el número de columna (1)…(8) en gris de columna encima y, en las calculadas, la fórmula en negro 600 a anchura 90 % y sin mayúsculas debajo. Cabecera fija al desplazar.
+- **Renglón:** 36px; número de renglón con dos cifras (01, 02…) en gris de cero a 12px; ingrediente en 600 con su unidad en minúsculas a 12px en el mismo gris, recortado con puntos suspensivos y fijo a la izquierda. En el teléfono, la diferencia (8) queda además fija a la derecha.
 - **Celda editable:** caja de 92×28px con borde caja, cifra alineada a la derecha, seguida de un botón de comentario de 24px (contorno en verde gris; lleno en verde cuando ya tiene comentario). Al entrar se selecciona la cifra; se confirma al salir de cualquier forma y las columnas (7) y (8) se recalculan en el servidor. Las flechas mueven en las cuatro direcciones como en una hoja de cálculo (Enter o ↓ bajan, ↑ sube, ← y → van a la casilla editable anterior o siguiente del renglón; mientras se escribe, ← y → recorren el texto y solo saltan en su borde), Esc deshace lo escrito y Alt+C abre el comentario (el botón queda fuera del orden de Tab).
 - **Sello de estado:** recuadro de 2px en currentColor con texto en mayúsculas estrechas: «Nueva» (el día no tiene hoja guardada), «Sin guardar» (en ámbar, hay cambios) o «Guardada», con «a las hh:mm» debajo tras guardar en la visita. Mientras se abre la hoja dice «Abriendo…» sin recuadro.
 - **Celda calculada:** fondo verde velado, cifra en negro; la leyenda "Calculado automáticamente" con su muestra cuadrada explica el código.
-- **Diferencia:** rojo 700 si falta, azul 700 si sobra, verde gris si es cero.
+- **Diferencia:** rojo 700 si falta, azul 700 si sobra, gris de cero si es cero.
 - **Avisos flotantes:** abajo a la derecha, para no tapar el cajetín ni el sello.
 - **Casillas marcadas:** rojo (cifra rechazada, hasta escribir una válida) y ámbar con fondo suave (inicio que no coincide con el cierre del día anterior).
 

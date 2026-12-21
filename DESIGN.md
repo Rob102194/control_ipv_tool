@@ -12,6 +12,8 @@ colors:
   regla-fina: "#e2e8e6"
   caja: "#b8c7c3"
   caja-campo: "#7d908b"
+  cero: "#56706b"
+  col-n: "#4d6662"
   tinta: "#14171a"
   tinta-2: "#3e4a48"
   faltante: "#c8102e"
@@ -131,7 +133,7 @@ components:
 
 <!-- impeccable:design-map -->
 Name: Control IPV
-Colors: primary: tinta-form #1e5b53; secondary: faltante #c8102e; tertiary: aviso #8a5300; neutral: papel #f4f5f1; primary: tinta-form-hover #174841; primary: tinta-form-suave #eef3f1 (+11 more in the sidecar)
+Colors: primary: tinta-form #1e5b53; secondary: faltante #c8102e; tertiary: aviso #8a5300; neutral: papel #f4f5f1; primary: tinta-form-hover #174841; primary: tinta-form-suave #eef3f1 (+14 more in the sidecar)
 Fonts: Archivo Variable (headline, title, body, label, sello)
 Spacing: xs 4px, sm 8px, md 12px, lg 16px, xl 24px, renglon 36px
 Radius: sm 1px, md 2px, lg 3px, xl 4px
