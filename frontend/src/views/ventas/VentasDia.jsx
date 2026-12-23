@@ -8,6 +8,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Aviso, Cargando, Combobox, Encabezado, Marca, Pagina } from '@/components/app';
 import { createVenta, createVentas, deleteVenta, deleteVentas, getDiasVentas, getVentasDelDia, updateVenta } from '../../api/ventaApi';
 import recetaApi from '../../api/recetaApi';
+import { obtenerProductos } from '../../api/productoApi';
 import { esFechaISO, formatDateEs, formatDateLocal, formatDiaSemana, sumarDias } from '../../utils/date';
 import { useAvisoAlSalir, useCambiosSinGuardar } from '../../utils/cambiosSinGuardar';
 import { rutaListaVentas } from '../../utils/periodoVentas';
@@ -123,6 +124,8 @@ const Dia = ({ fecha }) => {
     const [marcadas, setMarcadas] = useState([]);
     const [edicion, setEdicion] = useState(null); // { id, receta, cantidad, fecha }
     const [recetas, setRecetas] = useState([]);
+    const [productos, setProductos] = useState([]);
+    const [producto, setProducto] = useState(''); // id del producto que filtra
     const [errores, setErrores] = useState({});
     const [guardando, setGuardando] = useState(false);
     // Resultado de la importación que trajo hasta aquí; se quita del historial
@@ -156,10 +159,25 @@ const Dia = ({ fecha }) => {
         window.addEventListener(VENTAS_CAMBIADAS, cargar);
         return () => window.removeEventListener(VENTAS_CAMBIADAS, cargar);
     }, [cargar]);
-    // Solo hacen falta para corregir o agregar: si fallan, el resto funciona.
+    // Solo hacen falta para corregir, agregar o filtrar por producto: si
+    // fallan, el resto funciona.
     useEffect(() => {
-        recetaApi.obtenerTodos().then(({ data }) => setRecetas(data.map((r) => r.nombre))).catch(console.error);
+        recetaApi.obtenerTodos().then(({ data }) => setRecetas(data)).catch(console.error);
+        obtenerProductos().then(({ data }) => setProductos(data)).catch(console.error);
     }, []);
+    const nombresDeRecetas = useMemo(() => recetas.map((r) => r.nombre), [recetas]);
+    // Productos de cada receta, por nombre: así se enlazan las ventas.
+    const productosDe = useMemo(
+        () => new Map(recetas.map((r) => [r.nombre, new Set(r.ingredientes.map((i) => i.producto_id))])),
+        [recetas]
+    );
+    // Solo se ofrecen los productos que gasta alguna venta del día.
+    const opcionesProducto = useMemo(() => {
+        const usados = new Set((ventas || []).flatMap((v) => [...(productosDe.get(v.receta_nombre) || [])]));
+        return productos.filter((p) => usados.has(p.id)).sort((a, b) => a.nombre.localeCompare(b.nombre));
+    }, [ventas, productos, productosDe]);
+    // Si tras un cambio ninguna venta gasta ya el producto elegido, no filtra.
+    const filtroProducto = opcionesProducto.find((p) => p.id === producto);
 
     const original = ventas?.find((v) => v.id === edicion?.id);
     const editada = edicion?.id === NUEVA
@@ -181,10 +199,11 @@ const Dia = ({ fecha }) => {
 
     const visibles = useMemo(() => {
         const q = normalizar(busqueda.trim());
-        return (ventas || []).filter((v) => !q || normalizar(v.receta_nombre).includes(q));
-    }, [ventas, busqueda]);
+        return (ventas || []).filter((v) => (!q || normalizar(v.receta_nombre).includes(q))
+            && (!filtroProducto || productosDe.get(v.receta_nombre)?.has(filtroProducto.id)));
+    }, [ventas, busqueda, filtroProducto, productosDe]);
     // Solo cuentan las marcadas que se ven: el borrado no alcanza las que
-    // oculta la búsqueda.
+    // ocultan la búsqueda y el filtro.
     const elegidas = visibles.filter((v) => marcadas.includes(v.id));
     const sinIngredientes = new Set(resumen?.recetas_sin_ingredientes);
 
@@ -317,7 +336,7 @@ const Dia = ({ fecha }) => {
         <FormVenta
             titulo={titulo}
             edicion={edicion}
-            recetas={recetas}
+            recetas={nombresDeRecetas}
             errores={errores}
             guardando={guardando}
             hoy={hoy}
@@ -410,6 +429,16 @@ const Dia = ({ fecha }) => {
                         <Button variant="secondary" data-agregar className="ml-auto max-sm:ml-0" disabled={edicion?.id === NUEVA} onClick={agregar}>
                             <Plus /> Agregar venta
                         </Button>
+                        <Combobox
+                            className="w-full sm:w-64"
+                            aria-label="Filtrar por producto"
+                            placeholder="Filtrar por producto…"
+                            vacio="Ninguna venta de este día gasta ese producto."
+                            opciones={opcionesProducto}
+                            value={producto}
+                            onChange={setProducto}
+                            limpiable
+                        />
                         <div className="relative w-full sm:w-72">
                             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-form-media" aria-hidden="true" />
                             <Input ref={buscarRef} type="search" className="pl-9" placeholder="Buscar receta" aria-label="Buscar receta en este día" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
@@ -436,7 +465,9 @@ const Dia = ({ fecha }) => {
                                 {visibles.length === 0 ? (
                                     <tr>
                                         <td colSpan="4" className="vacio">
-                                            Ninguna venta de este día contiene «{busqueda.trim()}».{' '}
+                                            {filtroProducto
+                                                ? `Ninguna venta de este día con ${filtroProducto.nombre} contiene «${busqueda.trim()}».`
+                                                : `Ninguna venta de este día contiene «${busqueda.trim()}».`}{' '}
                                             <Button variant="link" onClick={() => { setBusqueda(''); buscarRef.current?.focus(); }}>Borrar búsqueda</Button>
                                         </td>
                                     </tr>
