@@ -188,6 +188,7 @@ export const useIPV = () => {
                     }
                 });
             }
+            quitarRef.current = [];
             actualizar(inventarioConComentariosParseados);
 
             if (responseAnterior) {
@@ -277,6 +278,51 @@ export const useIPV = () => {
         }
     }, [fecha, showToast, aplicarConsumo]);
 
+    // Renglones ("fecha|área|producto") que se borrarán al guardar.
+    const quitarRef = useRef([]);
+
+    // Qué habría que cambiar para que la hoja guardada siga el modelo actual.
+    // No toca la hoja: devuelve null si falló.
+    const consultarAjuste = useCallback(async () => {
+        setError('');
+        try {
+            const { data } = await ipvApi.ajusteModelo(fecha);
+            return data;
+        } catch (err) {
+            console.error(err);
+            setError(mensajeError(err, 'ajustar la hoja al modelo', 'Vuelve a intentarlo desde «Más acciones».'));
+            return null;
+        }
+    }, [fecha]);
+
+    // Aplica en pantalla el ajuste: quita los productos que ya no están en el
+    // modelo, agrega los que faltan y ordena cada área como su modelo. Las
+    // cifras de los demás no se tocan. Devuelve false si ya es otra hoja.
+    const aplicarAjuste = useCallback((ajuste) => {
+        const actuales = Object.values(inventarioRef.current).flat();
+        // Si mientras tanto se cambió de día, no se mezclan las hojas.
+        if (ajuste.nuevas.some(f => actuales.some(a => a.fecha !== f.fecha))) return false;
+        const claves = new Set(actuales.map(clave));
+        const sobran = new Set(ajuste.sobran);
+        const referencia = (item) => `${item.fecha}|${item.area_id}|${item.producto_id}`;
+        quitarRef.current = ajuste.sobran;
+        actualizar(prev => {
+            const nuevo = {};
+            for (const areaNombre in prev) {
+                nuevo[areaNombre] = prev[areaNombre].filter(item => !sobran.has(referencia(item)));
+            }
+            ajuste.nuevas.filter(f => !claves.has(clave(f))).forEach(f => {
+                nuevo[f.area_nombre] = [...(nuevo[f.area_nombre] || []), { ...f, comentarios: {} }];
+            });
+            for (const areaNombre in nuevo) {
+                const posicion = (item) => (ajuste.orden[item.area_id] || []).indexOf(item.producto_id);
+                nuevo[areaNombre].sort((a, b) => posicion(a) - posicion(b));
+            }
+            return nuevo;
+        });
+        return true;
+    }, [actualizar]);
+
     // Pone a cero lo que se escribe a mano (y borra los comentarios) de un área,
     // o de toda la hoja si no se indica. El consumo se conserva: sale de las
     // ventas, no de lo que se cuenta. Las columnas (7) y (8) se recalculan.
@@ -350,7 +396,8 @@ export const useIPV = () => {
         setError('');
         try {
             const dataToSave = Object.values(inventarioRef.current).flat().map(filaParaApi);
-            const { data } = await ipvApi.guardar(dataToSave);
+            const { data } = await ipvApi.guardar(dataToSave, quitarRef.current);
+            quitarRef.current = [];
             if (Array.isArray(data)) aplicarCalculados(data, true);
             setExisteRegistro(true);
             return new Date();
@@ -465,6 +512,8 @@ export const useIPV = () => {
         abrirHoja,
         handleCalcularConsumo,
         handleLimpiarDatos,
+        consultarAjuste,
+        aplicarAjuste,
         restaurarInventario,
         cierresAnteriores,
         usarCierresAnteriores,

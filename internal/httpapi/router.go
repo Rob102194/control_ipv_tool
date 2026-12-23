@@ -138,6 +138,7 @@ func mountAPI(r chi.Router, a *api) {
 	// IPV
 	r.Get("/ipv/estado", a.ipvEstado)
 	r.Get("/ipv/calcular-consumo", a.ipvCalcularConsumo)
+	r.Get("/ipv/ajuste-modelo", a.ipvAjusteModelo)
 	r.Post("/ipv/calcular", a.ipvCalcular)
 	r.Post("/ipv/guardar", a.ipvGuardar)
 	r.Get("/ipv/modelos", a.ipvModelosGet)

@@ -13,6 +13,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Aviso, BotonAccion, Cargando, Spinner } from '@/components/app';
 import configuracionApi from '../../api/configuracionApi';
+import ipvApi from '@/api/ipvApi';
 import { useIPV } from '../../hooks/useIPV';
 import AreaIPVTab, { COLUMNAS, COLUMNA_DIFERENCIA, sinExplicar } from './AreaIPVTab';
 import ReportePreviewModal from './ReportePreviewModal';
@@ -205,6 +206,8 @@ function RegistroIPV() {
         abrirHoja,
         handleCalcularConsumo,
         handleLimpiarDatos,
+        consultarAjuste,
+        aplicarAjuste,
         restaurarInventario,
         cierresAnteriores,
         usarCierresAnteriores,
@@ -258,6 +261,10 @@ function RegistroIPV() {
     useEffect(() => { if (guardadaA) estampar(selloRef.current); }, [guardadaA]);
     // Hoja ya guardada cuyas ventas cambiaron después: se ofrece actualizar.
     const [ventasCambiadas, setVentasCambiadas] = useState(false);
+    // Hoja ya guardada que no sigue el modelo actual: se ofrece ajustarla. El
+    // aviso se puede cerrar; la opción sigue en «Más acciones».
+    const [modeloCambiado, setModeloCambiado] = useState(false);
+    const [avisoModelo, setAvisoModelo] = useState(true);
     // Copia de la hoja antes de "Limpiar datos", para poder deshacerlo.
     const [copiaLimpieza, setCopiaLimpieza] = useState(null);
     // "Solo con diferencia": los productos que tenían diferencia al activarlo.
@@ -281,6 +288,8 @@ function RegistroIPV() {
         setTocada(false);
         setGuardadaA(null);
         setVentasCambiadas(false);
+        setModeloCambiado(false);
+        setAvisoModelo(true);
         setCopiaLimpieza(null);
         setFiltro(null);
         setBusqueda('');
@@ -294,6 +303,12 @@ function RegistroIPV() {
             // es un cambio que hay que guardar.
             if (consumo === 'aplicado') setDirty(true);
             if (consumo === 'cambiado') setVentasCambiadas(true);
+            ipvApi.ajusteModelo(fecha)
+                .then(({ data }) => { if (vigente) setModeloCambiado(data.cambiado); })
+                .catch((err) => {
+                    console.error(err);
+                    if (vigente) setError('No se pudo comprobar si el modelo de área cambió. Recarga la página para intentarlo de nuevo.');
+                });
         });
         return () => { vigente = false; };
     }, [fecha, abrirHoja]);
@@ -397,6 +412,29 @@ function RegistroIPV() {
             setEditada(true);
             setVentasCambiadas(false);
         }
+    };
+
+    const onAjustarAlModelo = async () => {
+        const ajuste = await consultarAjuste();
+        if (!ajuste) return;
+        const sobran = new Set(ajuste.sobran);
+        const fuera = Object.entries(inventario).flatMap(([area, filas]) => filas
+            .filter(i => sobran.has(`${i.fecha}|${i.area_id}|${i.producto_id}`))
+            .map(i => `${i.producto_nombre} (${area})`));
+        if (fuera.length && !(await confirmar(
+            `¿Quitar de la hoja ${plural(fuera.length, 'producto que ya no está', 'productos que ya no están')} en el modelo?`,
+            {
+                detalle: `${fuera.join(', ')}. Sus cifras y comentarios se borrarán cuando pulses «Guardar hoja».`,
+                confirmLabel: 'Quitar y ajustar',
+            }
+        ))) return;
+        if (!aplicarAjuste(ajuste)) return;
+        // El deshacer de una cifra no sigue a través de un cambio masivo.
+        historialRef.current = [];
+        onMarcarCambio();
+        setFiltro(null);
+        setModeloCambiado(false);
+        showToast('Hoja ajustada al modelo actual. Guárdala para conservar los cambios.');
     };
 
     // Poner a cero lo escrito a mano de un área (soloArea) o de toda la hoja.
@@ -642,6 +680,9 @@ function RegistroIPV() {
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="start" className="w-72">
                                     <DropdownMenuItem onSelect={onCalcularConsumo}>Recalcular consumo con las ventas</DropdownMenuItem>
+                                    {modeloCambiado && (
+                                        <DropdownMenuItem onSelect={onAjustarAlModelo}>Ajustar al modelo actual</DropdownMenuItem>
+                                    )}
                                     {iniciosQueNoCuadran > 0 && (
                                         <DropdownMenuItem onSelect={onUsarCierres}>
                                             Usar el cierre del {fechaCierre} como inicio en {activeArea}
@@ -782,6 +823,17 @@ function RegistroIPV() {
                             <span>Las ventas de este día cambiaron después de guardar la hoja: el consumo guardado ya no coincide.</span>
                             <Button size="sm" variant="outline" onClick={onCalcularConsumo} disabled={loading}>
                                 Actualizar consumo
+                            </Button>
+                        </div>
+                    </Aviso>
+                )}
+
+                {modeloCambiado && avisoModelo && (
+                    <Aviso tipo="aviso" className="mx-5 mt-4 mb-0" onClose={() => setAvisoModelo(false)}>
+                        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                            <span>El modelo de área cambió y esta hoja no lo sigue. ¿Quieres ajustarla?</span>
+                            <Button size="sm" variant="outline" onClick={onAjustarAlModelo} disabled={loading}>
+                                Ajustar hoja
                             </Button>
                         </div>
                     </Aviso>

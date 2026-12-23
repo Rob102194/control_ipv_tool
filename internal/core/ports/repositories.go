@@ -98,6 +98,8 @@ type InventarioDiarioRepository interface {
 	// FinalFisicoDiaAnterior devuelve el final_fisico del día previo para ese
 	// producto y área, o 0 si no hay registro.
 	FinalFisicoDiaAnterior(ctx context.Context, fecha domain.Date, areaID, productoID string) (float64, error)
+	// Eliminar borra el renglón de esa fecha, área y producto, si existe.
+	Eliminar(ctx context.Context, fecha domain.Date, areaID, productoID string) error
 	// GuardarTodos hace upsert por (fecha, area_id, producto_id).
 	GuardarTodos(ctx context.Context, filas []domain.InventarioDiario) error
 }

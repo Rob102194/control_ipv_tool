@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"reflect"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-playground/validator/v10"
@@ -439,6 +440,34 @@ func (a *api) ipvEstado(w http.ResponseWriter, r *http.Request) {
 	respondJSON(w, http.StatusOK, out)
 }
 
+func (a *api) ipvAjusteModelo(w http.ResponseWriter, r *http.Request) {
+	fecha, ok := a.fechaQuery(w, r)
+	if !ok {
+		return
+	}
+	ajuste, err := a.svc.IPV.CompararConModelo(r.Context(), fecha)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	respondJSON(w, http.StatusOK, map[string]any{
+		"cambiado": ajuste.Cambiado,
+		"nuevas":   toInventarioDTOs(ajuste.Nuevas),
+		"orden":    ajuste.Orden,
+		"sobran":   refsRenglon(ajuste.Sobran),
+	})
+}
+
+// refsRenglon escribe cada renglón como "fecha|area_id|producto_id", el formato
+// del parámetro «quitar» de /ipv/guardar.
+func refsRenglon(refs []usecases.RenglonRef) []string {
+	out := make([]string, len(refs))
+	for i, r := range refs {
+		out[i] = r.Fecha.String() + "|" + r.AreaID + "|" + r.ProductoID
+	}
+	return out
+}
+
 func (a *api) ipvCalcularConsumo(w http.ResponseWriter, r *http.Request) {
 	fecha, ok := a.fechaQuery(w, r)
 	if !ok {
@@ -475,7 +504,21 @@ func (a *api) ipvGuardar(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, err)
 		return
 	}
-	guardadas, err := a.svc.IPV.Guardar(r.Context(), views)
+	var quitar []usecases.RenglonRef
+	for _, q := range r.URL.Query()["quitar"] {
+		partes := strings.Split(q, "|")
+		if len(partes) != 3 {
+			a.fail(w, r, domain.Invalid("quitar", "Renglón a quitar no válido: "+q))
+			return
+		}
+		fecha, err := domain.ParseDate(partes[0])
+		if err != nil {
+			a.fail(w, r, domain.Invalid("quitar", "Fecha no válida en el renglón a quitar: "+q))
+			return
+		}
+		quitar = append(quitar, usecases.RenglonRef{Fecha: fecha, AreaID: partes[1], ProductoID: partes[2]})
+	}
+	guardadas, err := a.svc.IPV.Guardar(r.Context(), views, quitar...)
 	if err != nil {
 		a.fail(w, r, err)
 		return

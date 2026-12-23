@@ -132,8 +132,17 @@ func (r *inventarioRepo) GuardarTodos(ctx context.Context, filas []domain.Invent
 			if iv.ID == "" {
 				return fmt.Errorf("sqlite: fila de inventario sin id (lo asigna el caso de uso)")
 			}
-			_, err := q.ExecContext(ctx, sqlInvUpsert,
-				iv.ID, dbDate(iv.Fecha), iv.AreaID, iv.ProductoID,
+			// Se borra y se vuelve a insertar para que el renglón quede en la
+			// posición en que llega (la hoja se lee por rowid). Conserva su id.
+			id := iv.ID
+			err := q.QueryRowContext(ctx,
+				`DELETE FROM inventario_diario WHERE fecha = ? AND area_id = ? AND producto_id = ? RETURNING id`,
+				dbDate(iv.Fecha), iv.AreaID, iv.ProductoID).Scan(&id)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return mapErr(err)
+			}
+			_, err = q.ExecContext(ctx, sqlInvUpsert,
+				id, dbDate(iv.Fecha), iv.AreaID, iv.ProductoID,
 				iv.Inicio, iv.Entradas, iv.Consumo, iv.Merma, iv.OtrasSalidas,
 				iv.FinalFisico, iv.FinalTeorico, iv.Diferencia, nullString(iv.Comentario),
 			)
@@ -143,6 +152,14 @@ func (r *inventarioRepo) GuardarTodos(ctx context.Context, filas []domain.Invent
 		}
 		return nil
 	})
+}
+
+// Eliminar borra un renglón; si no existe no hace nada.
+func (r *inventarioRepo) Eliminar(ctx context.Context, fecha domain.Date, areaID, productoID string) error {
+	_, err := r.q.ExecContext(ctx,
+		`DELETE FROM inventario_diario WHERE fecha = ? AND area_id = ? AND producto_id = ?`,
+		dbDate(fecha), areaID, productoID)
+	return mapErr(err)
 }
 
 var _ ports.InventarioDiarioRepository = (*inventarioRepo)(nil)

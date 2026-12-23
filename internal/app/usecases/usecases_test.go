@@ -11,6 +11,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -302,6 +303,128 @@ func TestIPV_GuardarYReporte(t *testing.T) {
 	}
 	if notaSal == nil || notaSal.Campo != "diferencia" || notaSal.Texto != "faltan 50g" {
 		t.Fatalf("nota SAL = %+v", rep.Notas)
+	}
+}
+
+func TestIPV_CompararConModelo(t *testing.T) {
+	svc, _ := newServices(t)
+	seedIPV(t, svc)
+	ctx := context.Background()
+	dia := fecha("2026-09-05")
+
+	// Sin hoja guardada no falta nada: la plantilla ya sale del modelo.
+	if f, err := svc.IPV.CompararConModelo(ctx, dia); err != nil || f.Cambiado {
+		t.Fatalf("sin hoja: %v %+v", err, f)
+	}
+
+	e, err := svc.IPV.ObtenerEstado(ctx, dia)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var guardadas []usecases.InventarioFilaView
+	var omitida usecases.InventarioFilaView
+	for _, filas := range e {
+		for _, f := range filas {
+			if f.ProductoNombre == "SAL" {
+				omitida = f
+				continue
+			}
+			guardadas = append(guardadas, f)
+		}
+	}
+	if _, err := svc.IPV.Guardar(ctx, guardadas); err != nil {
+		t.Fatal(err)
+	}
+
+	ajuste, err := svc.IPV.CompararConModelo(ctx, dia)
+	if err != nil {
+		t.Fatal(err)
+	}
+	faltan := ajuste.Nuevas
+	if !ajuste.Cambiado || len(faltan) != 1 || faltan[0].ProductoID != omitida.ProductoID || faltan[0].AreaID != omitida.AreaID {
+		t.Fatalf("faltantes = %+v", faltan)
+	}
+	consumo, err := svc.IPV.CalcularConsumo(ctx, dia)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := consumo[omitida.ProductoID+"|"+omitida.AreaID]; faltan[0].Consumo != want {
+		t.Fatalf("consumo = %v, want %v", faltan[0].Consumo, want)
+	}
+
+	// Guardada en el orden del modelo, la hoja se lee así y ya no hay cambios.
+	todas := append(guardadas, faltan...)
+	var enOrden []usecases.InventarioFilaView
+	for areaID, productos := range ajuste.Orden {
+		for _, id := range productos {
+			for _, f := range todas {
+				if f.AreaID == areaID && f.ProductoID == id {
+					enOrden = append(enOrden, f)
+				}
+			}
+		}
+	}
+	// Primero al revés, para comprobar que volver a guardar reordena.
+	alReves := slices.Clone(enOrden)
+	slices.Reverse(alReves)
+	for i, hoja := range [][]usecases.InventarioFilaView{alReves, enOrden} {
+		if _, err := svc.IPV.Guardar(ctx, hoja); err != nil {
+			t.Fatal(err)
+		}
+		a, err := svc.IPV.CompararConModelo(ctx, dia)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if a.Cambiado != (i == 0) {
+			t.Fatalf("guardado %d: cambiado = %v", i, a.Cambiado)
+		}
+	}
+}
+
+func TestIPV_GuardarQuitaSobrantes(t *testing.T) {
+	svc, _ := newServices(t)
+	seedIPV(t, svc)
+	ctx := context.Background()
+	dia := fecha("2026-09-05")
+
+	e, err := svc.IPV.ObtenerEstado(ctx, dia)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var todas []usecases.InventarioFilaView
+	for _, filas := range e {
+		todas = append(todas, filas...)
+	}
+	if _, err := svc.IPV.Guardar(ctx, todas); err != nil {
+		t.Fatal(err)
+	}
+	// El área se queda sin modelo: todos sus renglones sobran.
+	area := e["COCINA"][0].AreaID
+	if err := svc.IPV.GuardarModelo(ctx, area, nil); err != nil {
+		t.Fatal(err)
+	}
+	ajuste, err := svc.IPV.CompararConModelo(ctx, dia)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ajuste.Cambiado || len(ajuste.Sobran) != len(e["COCINA"]) {
+		t.Fatalf("sobran = %+v", ajuste.Sobran)
+	}
+	var quedan []usecases.InventarioFilaView
+	for _, f := range todas {
+		if f.AreaID != area {
+			quedan = append(quedan, f)
+		}
+	}
+	if _, err := svc.IPV.Guardar(ctx, quedan, ajuste.Sobran...); err != nil {
+		t.Fatal(err)
+	}
+	despues, err := svc.IPV.ObtenerEstado(ctx, dia)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(despues["COCINA"]) != 0 {
+		t.Fatalf("COCINA = %+v", despues["COCINA"])
 	}
 }
 
